@@ -24,9 +24,17 @@ int main(){juce::ScopedJuceInitialiser_GUI init;
  }
  auto old=juce::ValueTree("PARAMETERS");for(auto id:{"amount","duration"}){auto n=juce::ValueTree("PARAM");n.setProperty("id",id,nullptr);n.setProperty("value",juce::String(id)=="duration"?123.f:70.f,nullptr);old.appendChild(n,nullptr);}old.setProperty("uiExpanded",true,nullptr);old.setProperty("uiWidth",1120,nullptr);
  juce::MemoryBlock state;juce::AudioProcessor::copyXmlToBinary(*old.createXml(),state);p.setStateInformation(state.getData(),int(state.getSize()));check(p.parameters.getRawParameterValue("relativeDuration")->load()==0,"old sessions use legacy duration");check(p.parameters.getRawParameterValue("duration")->load()==123,"old duration preserved");check(p.editorWidth.load()==1120,"old width preserved");
- check(p.getLookaheadMs()==5,"pre-lookahead projects retain 5 ms");check(p.parameters.getRawParameterValue("mix")->load()==100,"old sessions default to full Mix");check(p.parameters.getRawParameterValue("legacyAttack")->load()==1,"old sessions retain their original soft attack");
+ check(p.parameters.getRawParameterValue("scNormalize")->load()==0,"normalization stays off in old sessions");check(p.getLookaheadMs()==5,"pre-lookahead projects retain 5 ms");check(p.parameters.getRawParameterValue("mix")->load()==100,"old sessions default to full Mix");check(p.parameters.getRawParameterValue("legacyAttack")->load()==1,"old sessions retain their original soft attack");
  p.getStateInformation(state);auto restoredStorage=std::make_unique<DuckPocketAudioProcessor>();auto& restored=*restoredStorage;restored.setStateInformation(state.getData(),int(state.getSize()));check(restored.parameters.getRawParameterValue("duration")->load()==123,"state roundtrip");check(restored.parameters.getRawParameterValue("relativeDuration")->load()==0,"legacy mode roundtrip");check(fresh->parameters.getRawParameterValue("durationPercent")->load()==100,"new default 100 percent");
  set(p,"mix",50);set(p,"attack",3.2f);set(p,"legacyAttack",0);p.getStateInformation(state);restored.setStateInformation(state.getData(),int(state.getSize()));check(restored.parameters.getRawParameterValue("mix")->load()==50&&std::abs(restored.parameters.getRawParameterValue("attack")->load()-3.2f)<.001f,"Mix and Attack state roundtrip");check(fresh->parameters.getRawParameterValue("attackMs")->load()==5&&fresh->getLookaheadMs()==10,"new defaults: Attack 5 ms, Lookahead 10 ms");
+ check(fresh->parameters.getRawParameterValue("scNormalize")->load()==0,"normalization defaults off");
+ set(p,"scNormalize",1);p.getStateInformation(state);restored.setStateInformation(state.getData(),int(state.getSize()));
+ check(restored.parameters.getRawParameterValue("scNormalize")->load()==1,"normalization persists in project state");
+ check(fresh->parameters.getRawParameterValue("scNormalize")->load()==0,"normalization is per instance");
+ auto legacyState=p.parameters.copyState();legacyState.removeChild(legacyState.getChildWithProperty("id","scNormalize"),nullptr);
+ juce::AudioProcessor::copyXmlToBinary(*legacyState.createXml(),state);restored.setStateInformation(state.getData(),int(state.getSize()));
+ check(restored.parameters.getRawParameterValue("scNormalize")->load()==0,"loading old state clears previously enabled normalization");
+ set(p,"scNormalize",0);
  // Per-instance latency choice, immediate host notification, old automation mapping.
  auto variable=std::make_unique<DuckPocketAudioProcessor>();auto other=std::make_unique<DuckPocketAudioProcessor>();
  variable->setRateAndBufferSizeDetails(48000,64);variable->prepareToPlay(48000,64);
@@ -68,4 +76,5 @@ int main(){juce::ScopedJuceInitialiser_GUI init;
  for(int i=0;i<100;++i){std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());editor->setSize(800+i%2*700,633+i%2*555);}
  std::cout<<"PASS processor buses, variable blocks, latency, state migration, trace resets, concurrent trace exchange, 100 editor lifecycles\n";
 }
+
 

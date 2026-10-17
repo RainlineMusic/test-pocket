@@ -315,14 +315,14 @@ juce::StringArray rendererNames;
 #if DUCK_ENABLE_OPENGL && ! JUCE_WINDOWS
 root.addSeparator();root.addItem(401,"OpenGL (experimental)",true,glowRenderer!=nullptr);
 #endif
-juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;
+juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);root.addItem(302,"Sidechain normalization",true,audioProcessor.parameters.getRawParameterValue("scNormalize")->load()>.5f);auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;
 #if JUCE_WINDOWS
 if(id>=500&&id<500+rendererNames.size()){safe->setWindowsRenderer(rendererNames[id-500],true);return;}
 #endif
 #if DUCK_ENABLE_OPENGL && ! JUCE_WINDOWS
 if(id==401){safe->setOpenGL(safe->glowRenderer==nullptr);return;}
 #endif
-if(id>=600&&id<=603){safe->audioProcessor.selectLookahead(id-600);safe->syncAttackRange();return;}if(id>=1&&id<=6)safe->setHistoryWindow(windows[size_t(id-1)]);else if(id==301){auto* prm=safe->audioProcessor.parameters.getParameter("relativeDuration");prm->beginChangeGesture();prm->setValueNotifyingHost(safe->durationIsRelative?0.f:1.f);prm->endChangeGesture();safe->syncDurationMode();}else if(id==201)safe->setTheme(PocketTheme::Neon);else if(id==204)safe->setTheme(PocketTheme::Amber);else if(id==202)safe->setTheme(PocketTheme::SolidDark);});}
+if(id==302){auto* prm=safe->audioProcessor.parameters.getParameter("scNormalize");prm->beginChangeGesture();prm->setValueNotifyingHost(prm->getValue()>.5f?0.f:1.f);prm->endChangeGesture();return;}if(id>=600&&id<=603){safe->audioProcessor.selectLookahead(id-600);safe->syncAttackRange();return;}if(id>=1&&id<=6)safe->setHistoryWindow(windows[size_t(id-1)]);else if(id==301){auto* prm=safe->audioProcessor.parameters.getParameter("relativeDuration");prm->beginChangeGesture();prm->setValueNotifyingHost(safe->durationIsRelative?0.f:1.f);prm->endChangeGesture();safe->syncDurationMode();}else if(id==201)safe->setTheme(PocketTheme::Neon);else if(id==204)safe->setTheme(PocketTheme::Amber);else if(id==202)safe->setTheme(PocketTheme::SolidDark);});}
 void DuckPocketAudioProcessorEditor::syncDurationMode(){
     const bool relative=audioProcessor.parameters.getRawParameterValue("relativeDuration")->load()>.5f;
     if(relative==durationIsRelative)return;
@@ -850,4 +850,5 @@ void DuckPocketAudioProcessorEditor::frameTick(){
     if(!gainFrozen)repaint(gainArea);
     if(!scopeFrozen)repaint(scopeArea);
 }
+
 

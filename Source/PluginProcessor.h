@@ -72,6 +72,7 @@ private:
     int duckPosition=0;
     pocket::Engine engine;
     std::atomic<float>* lookaheadChoice=nullptr,*attackMs=nullptr,*extendedAttack=nullptr;
+    std::atomic<float>* sidechainNormalization=nullptr;
     std::atomic<double> preparedRate{48000.};
     void parameterChanged(const juce::String&,float) override;
     void handleAsyncUpdate() override;
@@ -88,4 +89,5 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DuckPocketAudioProcessor)
 };
+
 

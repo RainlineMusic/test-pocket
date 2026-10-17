@@ -23,6 +23,7 @@ DuckPocketAudioProcessor::DuckPocketAudioProcessor()
     relativeDuration=parameters.getRawParameterValue("relativeDuration");
     mix=parameters.getRawParameterValue("mix");attack=parameters.getRawParameterValue("attack");legacyAttack=parameters.getRawParameterValue("legacyAttack");
     lookaheadChoice=parameters.getRawParameterValue("lookahead");attackMs=parameters.getRawParameterValue("attackMs");extendedAttack=parameters.getRawParameterValue("extendedAttack");
+    sidechainNormalization=parameters.getRawParameterValue("scNormalize");
     parameters.addParameterListener("lookahead",this);
     setLatencySamples(pocket::Engine::latencyForRate(preparedRate.load(),float(getLookaheadMs())));
 }
@@ -87,6 +88,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DuckPocketAudioProcessor::la
     p.push_back(std::make_unique<juce::AudioParameterChoice>("lookahead","Lookahead",juce::StringArray{"1 ms (low latency)","5 ms","10 ms","25 ms"},2,juce::AudioParameterChoiceAttributes().withAutomatable(false)));
     p.push_back(std::make_unique<juce::AudioParameterFloat>("attackMs","Attack",juce::NormalisableRange<float>(0.f,50.f,.1f),5.f));
     p.push_back(std::make_unique<juce::AudioParameterBool>("extendedAttack","Extended Attack",true,juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    p.push_back(std::make_unique<juce::AudioParameterBool>("scNormalize","Sidechain normalization",false,juce::AudioParameterBoolAttributes().withAutomatable(false)));
     return {p.begin(),p.end()};
 }
 
@@ -186,7 +188,7 @@ void DuckPocketAudioProcessor::processAudio(juce::AudioBuffer<float>& b,juce::Mi
     const float monitorStep=1.f/float(preparedRate.load()*.005);
     engine.configure(amount->load()*.01f,duration->load(),low->load(),high->load(),
                      !activated||hostBypass||bypass->load()>.5f,balance->load(),
-                     processLow->load(),processHigh->load(),activated?outputGain->load():0.f,durationPercent->load(),relativeDuration->load()>.5f,mix->load(),usesExtendedAttack()?attackMs->load():attack->load(),legacyAttack->load()>.5f);
+                     processLow->load(),processHigh->load(),activated?outputGain->load():0.f,durationPercent->load(),relativeDuration->load()>.5f,mix->load(),usesExtendedAttack()?attackMs->load():attack->load(),legacyAttack->load()>.5f,sidechainNormalization->load()>.5f);
 
     auto* mainL=main.getWritePointer(0);
     auto* mainR=mainChannels>1?main.getWritePointer(1):nullptr;
@@ -236,7 +238,7 @@ void DuckPocketAudioProcessor::getStateInformation(juce::MemoryBlock& d)
     auto state=parameters.copyState();
     state.setProperty("uiWidth",editorWidth.load(),nullptr);
     state.removeProperty("uiExpanded",nullptr);
-    state.setProperty("schemaVersion",5,nullptr);
+    state.setProperty("schemaVersion",6,nullptr);
     if(auto x=state.createXml())copyXmlToBinary(*x,d);
 }
 
@@ -277,7 +279,7 @@ void DuckPocketAudioProcessor::setStateInformation(const void* d,int n)
         if(preserveAttack)state.getChildWithProperty("id","legacyAttack").setProperty("value",1.f,nullptr);
         if(oldAttack){state.getChildWithProperty("id","extendedAttack").setProperty("value",0.f,nullptr);state.getChildWithProperty("id","attackMs").setProperty("value",state.getChildWithProperty("id","attack").getProperty("value"),nullptr);}
         if(legacy)state.getChildWithProperty("id","relativeDuration").setProperty("value",0.f,nullptr);
-        state.setProperty("schemaVersion",5,nullptr);
+        state.setProperty("schemaVersion",6,nullptr);
         const int horizons[]{1,5,10,25};
         const int horizon=horizons[juce::jlimit(0,3,int(state.getChildWithProperty("id","lookahead").getProperty("value")))];
         auto activeAttack=state.getChildWithProperty("id",float(state.getChildWithProperty("id","extendedAttack").getProperty("value"))>.5f?"attackMs":"attack");
@@ -288,5 +290,6 @@ void DuckPocketAudioProcessor::setStateInformation(const void* d,int n)
 
 juce::AudioProcessorEditor* DuckPocketAudioProcessor::createEditor(){license->checkOnOpen();return new DuckPocketAudioProcessorEditor(*this);}
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new DuckPocketAudioProcessor();}
+
 
 

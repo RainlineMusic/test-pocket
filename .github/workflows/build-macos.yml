@@ -44,7 +44,7 @@ jobs:
         run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_LICENSE_API_URL="$DUCK_LICENSE_API_URL" -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
 
       - name: Build VST3, AU, CLAP and AAX
-        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_AU DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead PocketProcessorTest PocketUITest
+        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_AU DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest
 
       - name: Run all regression tests
         run: ctest --test-dir build -C Release --output-on-failure
@@ -181,7 +181,7 @@ jobs:
         run: cmake -S . -B build -A x64 -DDUCK_LICENSE_API_URL="$env:DUCK_LICENSE_API_URL" -DJUCE_DIR="${{ github.workspace }}/JUCE" -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
 
       - name: Build VST3, AAX and DSP tests
-        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead PocketProcessorTest PocketUITest
+        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest
 
       - name: Run all regression tests
         run: ctest --test-dir build -C Release --output-on-failure
@@ -265,4 +265,5 @@ jobs:
           name: native-gl-log-windows
           path: native-gl-windows.log
           if-no-files-found: ignore
+
 
