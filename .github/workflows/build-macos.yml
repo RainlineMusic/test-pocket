@@ -3,7 +3,7 @@ name: Build Duck Pocket macOS and Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main, Release-1.0, feature/v1.0.0-duck-pocket, feature/duck-ui-percent-duration]
+    branches: [main, Release-1.0, feature/v1.0.0-duck-pocket, feature/duck-ui-percent-duration, feature/duck-license-sidechain]
   pull_request:
     branches: [main, Release-1.0]
 
@@ -15,20 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PLUGIN_VERSION: "1.0.0"
+  PLUGIN_VERSION: "1.0.1"
+  DUCK_LICENSE_API_URL: ${{ vars.DUCK_LICENSE_API_URL || 'https://rainlinemusic.su/api/v1/activate' }}
 
 jobs:
   macos:
     runs-on: macos-14
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
       MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,10 +41,10 @@ jobs:
           ./v10_test
 
       - name: Configure universal build
-        run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
+        run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_LICENSE_API_URL="$DUCK_LICENSE_API_URL" -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
 
-      - name: Build VST3 and AAX
-        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead PocketProcessorTest PocketUITest
+      - name: Build VST3, AU, CLAP and AAX
+        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_AU DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest
 
       - name: Run all regression tests
         run: ctest --test-dir build -C Release --output-on-failure
@@ -96,19 +94,19 @@ jobs:
           lipo "$VST3/Contents/MacOS/Duck Pocket" -verify_arch arm64 x86_64
           lipo "$AAX/Contents/MacOS/Duck Pocket" -verify_arch arm64 x86_64
 
-      - name: Notarize and staple macOS plug-ins
-        if: steps.apple-signing.outputs.enabled == 'true'
+      - name: Sign AU and CLAP
         shell: bash
         run: |
-          if [[ -z "$APPLE_ID" || -z "$APPLE_TEAM_ID" || -z "$APPLE_APP_PASSWORD" ]]; then exit 0; fi
-          VST3="build/DuckPocket_artefacts/Release/VST3/Duck Pocket.vst3"
-          AAX="build/DuckPocket_artefacts/Release/AAX/Duck Pocket.aaxplugin"
-          ditto -c -k --keepParent "$VST3" "$RUNNER_TEMP/vst3-notary.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/vst3-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple "$VST3"
-          ditto -c -k --keepParent "$AAX" "$RUNNER_TEMP/aax-notary.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/aax-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple "$AAX"
+          for bundle in "build/DuckPocket_artefacts/Release/AU/Duck Pocket.component" "build/DuckPocket_artefacts/Release/CLAP/Duck Pocket.clap"; do
+            if [[ "${{ steps.apple-signing.outputs.enabled }}" == "true" ]]; then
+              codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$bundle"
+            else
+              codesign --force --deep --sign - "$bundle"
+            fi
+            codesign --verify --deep --strict "$bundle"
+          done
+
+      # Apple notarization is performed locally after downloading signed bundles.
 
       - name: Validate macOS VST3
         run: |
@@ -118,6 +116,18 @@ jobs:
           chmod +x pluginval.app/Contents/MacOS/pluginval
           pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate "$PWD/build/DuckPocket_artefacts/Release/VST3/Duck Pocket.vst3" 2>&1 | tee pluginval-macos.log
 
+      - name: Archive macOS AU and CLAP
+        run: |
+          mkdir -p additional-formats
+          ditto -c -k --keepParent "build/DuckPocket_artefacts/Release/AU/Duck Pocket.component" "additional-formats/DuckPocket-${PLUGIN_VERSION}-macOS-AU.zip"
+          ditto -c -k --keepParent "build/DuckPocket_artefacts/Release/CLAP/Duck Pocket.clap" "additional-formats/DuckPocket-${PLUGIN_VERSION}-macOS-CLAP.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuckPocket-macOS-AU-CLAP
+          path: additional-formats/*
+          if-no-files-found: error
+
       - name: Package macOS plug-ins
         run: |
           ditto -c -k --sequesterRsrc --keepParent "build/DuckPocket_artefacts/Release/VST3/Duck Pocket.vst3" "DuckPocket-v${PLUGIN_VERSION}-macOS-Universal-VST3.zip"
@@ -125,13 +135,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.0-macOS-Universal-VST3
-          path: DuckPocket-v1.0.0-macOS-Universal-VST3.zip
+          name: DuckPocket-v1.0.1-macOS-Universal-VST3
+          path: DuckPocket-v1.0.1-macOS-Universal-VST3.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.0-macOS-Universal-AAX-Developer
-          path: DuckPocket-v1.0.0-macOS-Universal-AAX-Developer.zip
+          name: DuckPocket-v1.0.1-macOS-Universal-AAX-Developer
+          path: DuckPocket-v1.0.1-macOS-Universal-AAX-Developer.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -168,10 +178,10 @@ jobs:
           Move-Item juce-unpack/JUCE-8.0.4 JUCE
 
       - name: Configure x64 build
-        run: cmake -S . -B build -A x64 -DJUCE_DIR="${{ github.workspace }}/JUCE" -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
+        run: cmake -S . -B build -A x64 -DDUCK_LICENSE_API_URL="$env:DUCK_LICENSE_API_URL" -DJUCE_DIR="${{ github.workspace }}/JUCE" -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
 
       - name: Build VST3, AAX and DSP tests
-        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead PocketProcessorTest PocketUITest
+        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest
 
       - name: Run all regression tests
         run: ctest --test-dir build -C Release --output-on-failure
@@ -197,6 +207,18 @@ jobs:
           & $validator --strictness-level 5 --validate "$PWD/build/DuckPocket_artefacts/Release/VST3/Duck Pocket.vst3" 2>&1 | Tee-Object -FilePath pluginval-windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Archive Windows CLAP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force additional-formats | Out-Null
+          Compress-Archive -Path "build/DuckPocket_artefacts/Release/CLAP/*" -DestinationPath "additional-formats/DuckPocket-${env:PLUGIN_VERSION}-Windows-CLAP.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuckPocket-Windows-CLAP
+          path: additional-formats/*
+          if-no-files-found: error
+
       - name: Package Windows plug-ins
         shell: pwsh
         run: |
@@ -205,13 +227,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.0-Windows-x64-VST3
-          path: DuckPocket-v1.0.0-Windows-x64-VST3.zip
+          name: DuckPocket-v1.0.1-Windows-x64-VST3
+          path: DuckPocket-v1.0.1-Windows-x64-VST3.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.0-Windows-x64-AAX-Developer
-          path: DuckPocket-v1.0.0-Windows-x64-AAX-Developer.zip
+          name: DuckPocket-v1.0.1-Windows-x64-AAX-Developer
+          path: DuckPocket-v1.0.1-Windows-x64-AAX-Developer.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -243,3 +265,5 @@ jobs:
           name: native-gl-log-windows
           path: native-gl-windows.log
           if-no-files-found: ignore
+
+

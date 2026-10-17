@@ -1,5 +1,6 @@
 #pragma once
 #include "SidechainFilter.h"
+#include "SidechainNormalizer.h"
 #include <vector>
 #include <array>
 #include <algorithm>
@@ -12,6 +13,7 @@ class Engine {
     struct Peak { std::uint64_t index=0; float value=0; };
     SidechainFilter filter;
     DynamicBandFilter processingFilter;
+    SidechainNormalizer normalizer;
     std::vector<Delayed> delay;
     std::vector<Peak> peaks;
     size_t write=0,head=0,tail=0;
@@ -63,6 +65,7 @@ public:
         delay.assign(size_t(maximum+1),{});peaks.assign(size_t(maximum+2),{});
         write=head=tail=0;clock=age=0;mixScale=targetMixScale=1;mixInit=false;attackSamples=0;peakWindow=lookahead;legacyAttack=true;peakReset=false;refractory=quiet=rearmQuiet=0;
         filter.reset(rate);processingFilter.reset(rate);
+        normalizer.reset(rate);
         amount=targetAmount=std::clamp(clean(influence),0.f,1.5f);
         ms=targetMs=targetBypass=bypassMix=0;outputGain=targetOutputGain=1;envelope=fast=slow=eventPeak=0;smoothedControl=0;
         active=onsetHighPreviously=strongPreviously=false;triggerArmed=true;
@@ -78,7 +81,8 @@ public:
         const int next=latencyForRate(rate,ms);
         if(next!=lookahead){lookahead=next;peakReset=true;}
     }
-    void configure(float influence,float durationMs,float low=20,float high=20000,bool bypassed=false,float balance=0,float processLow=20,float processHigh=20000,float outputDb=0,float durationPercent=100,bool useRelativeDuration=false,float mixPercent=100,float attackMs=0,bool useLegacyAttack=true) noexcept {
+    void configure(float influence,float durationMs,float low=20,float high=20000,bool bypassed=false,float balance=0,float processLow=20,float processHigh=20000,float outputDb=0,float durationPercent=100,bool useRelativeDuration=false,float mixPercent=100,float attackMs=0,bool useLegacyAttack=true,bool normaliseSidechain=false) noexcept {
+        normalizer.setEnabled(normaliseSidechain);
         targetMixScale=std::clamp(std::isfinite(mixPercent)?mixPercent*.01f:1.f,0.f,1.f);
         if(!mixInit){mixScale=targetMixScale;mixInit=true;}
         const int nextAttack=std::clamp(int(std::round(std::clamp(clean(attackMs),0.f,lookaheadMilliseconds)*rate*.001)),0,lookahead);
@@ -95,7 +99,8 @@ public:
         for(auto& v:input)v=cleanInput(v);
         for(auto& v:key)v=cleanInput(v);
         key=filter.process(key);
-        const float level=std::clamp(std::max(std::abs(key[0]),std::abs(key[1])),0.f,1.f);
+        const float keyPeak=std::max(std::abs(key[0]),std::abs(key[1]));
+        const float level=normalizer.running()?keyPeak:std::clamp(keyPeak,0.f,1.f);
         fast=level+fastC*(fast-level);slow=level+slowC*(slow-level);
         if(refractory>0)--refractory;
         const bool onsetHigh=level>1e-7f&&fast>std::max(1e-7f,slow*1.8f);
@@ -134,6 +139,7 @@ public:
             if(active&&lastAudibleAge>0)measuredLengthMs=float(double(lastAudibleAge)*1000./rate);
             eventLengthMs=measuredLengthMs;lastAudibleAge=1;
             active=true;triggerArmed=false;age=0;quiet=0;rearmQuiet=0;eventPeak=level;refractory=std::max(1,int(rate*.012));}
+        normalizer.observe(keyPeak,armedStart||hitStart);
         // Duration is read live (lightly slewed), so turning the knob takes effect on
         // the sound that is already playing instead of waiting for the next event.
         duration=targetDuration+slew*(duration-targetDuration);if(std::abs(duration-targetDuration)<.01f)duration=targetDuration;
@@ -168,14 +174,14 @@ public:
         }
         while(head!=tail&&clock>std::uint64_t(peakWindow)&&peaks[head].index<clock-std::uint64_t(peakWindow))head=(head+1)%peaks.size();
         pushPeak(clock,clock>=std::uint64_t(detectorDelay)?pastControl(detectorDelay):0.f);
-        const float predicted=peaks[head].value;
+        const float predicted=normalizer.process(peaks[head].value);
         if(legacyAttack)smoothedControl=predicted>smoothedControl?predicted+attackC*(smoothedControl-predicted):predicted;
         else if(attackSamples==0)smoothedControl=predicted;
         else {
             // Finite ramp, reaching the requested reduction by the transient.
             // The delayed detector is a lower bound even for very short hits.
             smoothedControl=predicted>smoothedControl?std::min(predicted,smoothedControl+predicted/float(attackSamples)):predicted;
-            if(clock>=std::uint64_t(lookahead))smoothedControl=std::max(smoothedControl,pastControl(lookahead));
+            if(clock>=std::uint64_t(lookahead))smoothedControl=std::max(smoothedControl,normalizer.scale(pastControl(lookahead)));
         }
         delay[write]={input,{key[0]*gate,key[1]*gate},control};const size_t read=(write+delay.size()-size_t(lookahead))%delay.size();
         Sample result;result.dry=delay[read].dry;result.key=delay[read].key;
@@ -221,3 +227,4 @@ public:
     }
 };
 }
+

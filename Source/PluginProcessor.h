@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PocketDSP.h"
+#include "License.h"
 
 struct PocketTrace {
     float keyLo=0, keyHi=0, outLo=0, outHi=0, gain=1;
@@ -20,6 +21,14 @@ public:
     bool usesExtendedAttack() const noexcept {return extendedAttack->load()>.5f;}
     juce::RangedAudioParameter& attackParameter(){return *parameters.getParameter(usesExtendedAttack()?"attackMs":"attack");}
     bool popTrace(PocketTrace&);
+    bool isActivated() const noexcept {return license->active.load(std::memory_order_acquire);}
+    bool activateLicense(const juce::String& key,juce::String& error){return license->activate(key,error);}
+    juce::String licenseDeviceCode() const {return license->deviceCode;}
+    bool importLicenseFile(const juce::File& file,juce::String& error){return license->importFile(file,error);}
+    bool startOnlineActivation(const juce::String& key,juce::String& error){return license->startOnline(key,error);}
+    bool onlineActivationBusy() const {return license->onlineBusy();}
+    juce::String onlineActivationMessage() const {return license->onlineMessage();}
+    std::atomic<bool> listenSidechain{false};
 
     std::atomic<bool> displayBypass{false}, editorOpen{false};
     std::atomic<int> editorWidth{0};
@@ -53,6 +62,9 @@ public:
     juce::AudioProcessorValueTreeState parameters;
 
 private:
+    friend struct DuckLicenseTestAccess;
+    juce::SharedResourcePointer<pocket::LicenseState> license;
+    float monitorMix=0.f;
     void prepareDuck(double sampleRate);
     void mixDuck(juce::AudioBuffer<float>&);
     juce::AudioBuffer<float> duckAudio;
@@ -60,6 +72,7 @@ private:
     int duckPosition=0;
     pocket::Engine engine;
     std::atomic<float>* lookaheadChoice=nullptr,*attackMs=nullptr,*extendedAttack=nullptr;
+    std::atomic<float>* sidechainNormalization=nullptr;
     std::atomic<double> preparedRate{48000.};
     void parameterChanged(const juce::String&,float) override;
     void handleAsyncUpdate() override;
@@ -76,3 +89,5 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DuckPocketAudioProcessor)
 };
+
+
