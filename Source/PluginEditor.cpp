@@ -360,7 +360,7 @@ void DuckPocketAudioProcessorEditor::syncRange(){if(rangeGesture)return;float a=
 void DuckPocketAudioProcessorEditor::syncProcessingRange(){if(processRangeGesture)return;float a=paramValue(audioProcessor.parameters,"processLow"),b=paramValue(audioProcessor.parameters,"processHigh");processingRange.setMinAndMaxValues(juce::jmin(a,b),juce::jmax(a,b),juce::dontSendNotification);repaint(scaled(48,839,704,48));}
 juce::Rectangle<int> DuckPocketAudioProcessorEditor::scaled(float x,float y,float w,float h) const {float s=float(getWidth())/800;return{juce::roundToInt(x*s),juce::roundToInt(y*s),juce::roundToInt(w*s),juce::roundToInt(h*s)};}
 void DuckPocketAudioProcessorEditor::mouseDoubleClick(const juce::MouseEvent& event){
-    if(scaled(11,5,92,48).contains(event.getPosition()))audioProcessor.playDuck();
+    if(scaled(11,5,112,43).contains(event.getPosition()))audioProcessor.playDuck();
 }
 void DuckPocketAudioProcessorEditor::resized(){
     // Visual freeze bounds: (1830,1693,48,48) mapped from the 1894px reference.
@@ -568,7 +568,7 @@ void DuckPocketAudioProcessorEditor::paintChrome(juce::Graphics& g){
         text(cg,"output",{565,12,72,31},14,t.ink,juce::Justification::centredRight);
         juce::Random noise(0xD0C);for(int i=0;i<6500;++i){cg.setColour((i%2?juce::Colours::white:juce::Colours::black).withAlpha(.012f));cg.fillRect(float(noise.nextInt(800)),float(noise.nextInt(int(expandedDesignHeight))),1.f,1.f);}
         auto logo=juce::Drawable::createFromImageData(BinaryData::Logo_svg,BinaryData::Logo_svgSize);
-        if(logo){logo->replaceColour(juce::Colour(0xffced6e2),t.brand);logo->drawAt(cg,11.0264f,5.2672f,1.f);}
+        if(logo){logo->replaceColour(juce::Colours::white,t.brand);logo->drawWithin(cg,{11.f,5.f,112.f,43.f},juce::RectanglePlacement::centred,1.f);}
         for(float y:{53.f,390.f,556.f,581.f,744.f}){
             cg.setColour(juce::Colours::black.withAlpha(.5f));cg.fillRect(0.f,y,800.f,3.f);
             cg.setColour(t.ink.withAlpha(.05f));cg.drawLine(0,y+3,800,y+3,.7f);
