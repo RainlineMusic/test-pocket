@@ -15,15 +15,14 @@ inline juce::String platformName(){
     return "linux";
 #endif
 }
-inline juce::String trialText(const char* ru,const char* en){return juce::SystemStats::getUserLanguage().startsWithIgnoreCase("ru")?juce::String::fromUTF8(ru):juce::String(en);}
 inline juce::String responseError(const juce::String& error,int status){
-    if(error=="trial_not_configured")return trialText("Пробная версия на сервере ещё не настроена. Напишите в поддержку.","Trial server setup is incomplete. Please contact support.");
+    if(error=="trial_not_configured")return "Trial server setup is incomplete. Please contact support.";
     if(error=="accept_trial_terms")return "Please update the plug-in to accept the current trial terms.";
     if(error=="trial_not_started")return "Trial record was not found. Please contact support.";
     if(error=="rate_limited"||status==429)return "Too many trial requests. Please wait a minute and retry.";
     if(status==200)return "Invalid trial server response. Please contact support.";
     if(status>=500)return "Trial server is temporarily unavailable. Please try again later.";
-    return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
+    return "Cannot verify trial status. Please connect to the internet.";
 }
 struct Permit {
     juce::String token,id,device,nonce;
@@ -124,9 +123,9 @@ public:
         if(value){wanted.store(false,std::memory_order_release);request.reset();}
     }
     juce::String status() const {
-        if(current.revoked)return trialText("Пробная версия аннулирована.","Trial was cancelled.");
-        if(expired())return trialText("Пробный период закончился.","Trial has ended.");
-        if(hasStarted()&&!usable()&&message.isEmpty())return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
+        if(current.revoked)return "Trial revoked.";
+        if(expired())return "Trial has ended.";
+        if(hasStarted()&&!usable()&&message.isEmpty())return "Cannot verify trial status. Please connect to the internet.";
         return message;
     }
     bool start(bool accepted,juce::String& error){
