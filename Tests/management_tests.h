@@ -32,7 +32,7 @@ inline void runManagementTests(const juce::String& product,const char* initialTo
  directory.getChildFile("trial.used").replaceWithText(endedToken);
  {
   State state(directory,product,managementfixture::device,"https://example.invalid/api/v1/activate",managementfixture::modulus);
-  check(state.usable()&&!state.expired(),"old terminal marker cannot override a newer restored state");
+  check(state.hasStarted()&&StateTestAccess::loadedRevision(state)==4,"old terminal marker cannot override a newer restored state");
   state.setSuspended(true);state.onOpen();state.poll();check(!state.busy(),"paid licence still suppresses all trial checks");
  }
  directory.deleteRecursively();
