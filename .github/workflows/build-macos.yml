@@ -135,13 +135,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.1-macOS-Universal-VST3
-          path: DuckPocket-v1.0.1-macOS-Universal-VST3.zip
+          name: DuckPocket-v${{ env.PLUGIN_VERSION }}-macOS-Universal-VST3
+          path: DuckPocket-v${{ env.PLUGIN_VERSION }}-macOS-Universal-VST3.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.1-macOS-Universal-AAX-Developer
-          path: DuckPocket-v1.0.1-macOS-Universal-AAX-Developer.zip
+          name: DuckPocket-v${{ env.PLUGIN_VERSION }}-macOS-Universal-AAX-Developer
+          path: DuckPocket-v${{ env.PLUGIN_VERSION }}-macOS-Universal-AAX-Developer.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -227,13 +227,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.1-Windows-x64-VST3
-          path: DuckPocket-v1.0.1-Windows-x64-VST3.zip
+          name: DuckPocket-v${{ env.PLUGIN_VERSION }}-Windows-x64-VST3
+          path: DuckPocket-v${{ env.PLUGIN_VERSION }}-Windows-x64-VST3.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: DuckPocket-v1.0.1-Windows-x64-AAX-Developer
-          path: DuckPocket-v1.0.1-Windows-x64-AAX-Developer.zip
+          name: DuckPocket-v${{ env.PLUGIN_VERSION }}-Windows-x64-AAX-Developer
+          path: DuckPocket-v${{ env.PLUGIN_VERSION }}-Windows-x64-AAX-Developer.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
