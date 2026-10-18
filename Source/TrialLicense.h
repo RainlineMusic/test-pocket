@@ -28,26 +28,49 @@ inline juce::String responseError(const juce::String& error,int status){
 struct Permit {
     juce::String token,id,device,nonce;
     int64_t start=0,end=0,issued=0,lease=0;
-    bool valid=false,expired=false;
+    bool valid=false,expired=false,revoked=false,modern=false;
+    int64_t revision=0;
 };
 inline Permit verifyPermit(const juce::String& token,const juce::String& product,const juce::String& device,const char* modulus,const juce::String& nonce={}){
     Permit result;
     if(token.length()>1200||token.containsAnyOf("\r\n\t "))return result;
     const auto fields=juce::StringArray::fromTokens(token,"|","");
-    if(fields.size()!=11||fields[0]!="TR1"||fields[1]!=product||fields[3]!=device||fields[2].length()!=36||juce::Uuid(fields[2]).toDashedString()!=fields[2])return result;
+    const bool modern=fields.size()==12&&fields[0]=="TR2";
+    if((!modern&&(fields.size()!=11||fields[0]!="TR1"))||fields[1]!=product||fields[3]!=device||fields[2].length()!=36||juce::Uuid(fields[2]).toDashedString()!=fields[2])return result;
     if(fields[8].length()!=32||!fields[8].containsOnly("0123456789abcdef")||(nonce.isNotEmpty()&&fields[8]!=nonce))return result;
-    if(fields[9]!="active"&&fields[9]!="expired")return result;
+    if(fields[9]!="active"&&fields[9]!="expired"&&(!modern||fields[9]!="revoked"))return result;
+    int64_t revision=0;
+    if(modern){if(fields[10].isEmpty()||fields[10].length()>10||!fields[10].containsOnly("0123456789"))return result;revision=fields[10].getLargeIntValue();if(revision<1||revision>2147483647)return result;}
     for(int i=4;i<=7;++i)if(fields[i].length()!=10||!fields[i].containsOnly("0123456789"))return result;
     const auto start=fields[4].getLargeIntValue(),end=fields[5].getLargeIntValue(),issued=fields[6].getLargeIntValue(),lease=fields[7].getLargeIntValue();
-    const bool expired=fields[9]=="expired";
-    if(start<1600000000||end-start!=604800||issued<start||lease>end||(!expired&&(issued>=end||lease<=issued||lease-issued>86400))||(expired&&(issued<end||lease!=end)))return result;
-    const auto sig=fields[10];if(sig.length()!=512||!sig.containsOnly("0123456789abcdef"))return result;
+    const bool expired=fields[9]=="expired",revoked=fields[9]=="revoked";
+    if(start<1600000000||end<=start||(!modern&&end-start!=604800)||issued<start||lease>end||(!expired&&!revoked&&(issued>=end||lease<=issued||lease-issued>86400))||(expired&&(issued<end||lease!=end))||(revoked&&lease>issued))return result;
+    const auto sig=fields[modern?11:10];if(sig.length()!=512||!sig.containsOnly("0123456789abcdef"))return result;
     const auto payload=token.upToLastOccurrenceOf("|",false,false);
     const auto hash=juce::SHA256(payload.toRawUTF8(),size_t(payload.getNumBytesAsUTF8())).toHexString();
     juce::String encoded="0001";for(int i=0;i<202;++i)encoded+="ff";encoded+="003031300d060960864801650304020105000420"+hash;
     juce::BigInteger value,n,e,expected;value.parseString(sig,16);n.parseString(modulus,16);e=65537;expected.parseString(encoded,16);
     if(value.isZero()||value>=n)return result;value.exponentModulo(e,n);if(value!=expected)return result;
-    result.token=token;result.id=fields[2];result.device=device;result.nonce=fields[8];result.start=start;result.end=end;result.issued=issued;result.lease=lease;result.expired=expired;result.valid=true;return result;
+    result.token=token;result.id=fields[2];result.device=device;result.nonce=fields[8];result.start=start;result.end=end;result.issued=issued;result.lease=lease;result.expired=expired;result.revoked=revoked;result.modern=modern;result.revision=revision;result.valid=true;return result;
+}
+inline bool permitFollows(const Permit& current,const Permit& next){
+    if(!next.valid)return false;
+    if(!current.valid)return true;
+    if(next.id!=current.id||next.device!=current.device||next.start!=current.start)return false;
+    if(current.modern&&!next.modern)return false;
+    if(next.modern){
+        if(next.revision<current.revision)return false;
+        if(next.revision==current.revision&&(next.end!=current.end||(current.revoked&&!next.revoked)||(current.expired&&!next.expired)))return false;
+        return true;
+    }
+    return next.end==current.end;
+}
+inline bool newerPermit(const Permit& candidate,const Permit& current){
+    if(!candidate.valid)return false;
+    if(!current.valid)return true;
+    if(candidate.revision!=current.revision)return candidate.revision>current.revision;
+    if(candidate.issued!=current.issued)return candidate.issued>current.issued;
+    return candidate.revoked||candidate.expired;
 }
 struct Window {int64_t lease=0,end=0;bool rollback=false;};
 inline Window restoreWindow(const Permit& permit,int64_t wall,int64_t highWater,int64_t ticks){
@@ -59,7 +82,7 @@ inline Window restoreWindow(const Permit& permit,int64_t wall,int64_t highWater,
 class Request final : private juce::Thread {
 public:
     Request(juce::String api,juce::String product,juce::String device,bool start):Thread("Rainline trial"),nonce(juce::Uuid().toString().removeCharacters("-")),endpoint(std::move(api)){
-        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("product",product);o->setProperty("device",device);o->setProperty("nonce",nonce);o->setProperty("action",start?"start":"check");o->setProperty("platform",platformName());
+        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("product",product);o->setProperty("device",device);o->setProperty("nonce",nonce);o->setProperty("action",start?"start":"check");o->setProperty("platform",platformName());o->setProperty("protocol",2);
         if(start){o->setProperty("accepted",true);o->setProperty("terms_version",termsVersion);}body=juce::JSON::toString(juce::var(o.release()),true);startThread();
     }
     ~Request() override {signalThreadShouldExit();std::shared_ptr<juce::WebInputStream> s;{const juce::ScopedLock l(lock);s=stream;}if(s)s->cancel();stopThread(-1);}
@@ -101,6 +124,7 @@ public:
         if(value){wanted.store(false,std::memory_order_release);request.reset();}
     }
     juce::String status() const {
+        if(current.revoked)return trialText("Пробная версия аннулирована.","Trial was cancelled.");
         if(expired())return trialText("Пробный период закончился.","Trial has ended.");
         if(hasStarted()&&!usable()&&message.isEmpty())return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
         return message;
@@ -119,7 +143,7 @@ public:
             if(!request->done.load(std::memory_order_acquire)&&ticks-requestAt>10000){request.reset();message=responseError({},0);nextCheck=ticks+60000;}
             else if(request->done.load(std::memory_order_acquire)){
                 const auto permit=verifyPermit(request->token,product,device,modulus,request->nonce);
-                if(permit.valid&&(!current.valid||(permit.id==current.id&&permit.start==current.start&&permit.end==current.end))){
+                if(permitFollows(current,permit)){
                     if(!install(permit)) {message="Cannot save trial permission. Check folder permissions.";nextCheck=ticks+60000;}
                 }else {
                     message=responseError(request->error,request->status);nextCheck=ticks+60000;
@@ -129,17 +153,20 @@ public:
         }
         if(current.valid&&usable()&&ticks-saveAt>=60000){highWater=juce::jmax(highWater,serverAt+(ticks-serverTicks)/1000);store(current,highWater);saveAt=ticks;}
         const bool opened=wanted.exchange(false,std::memory_order_acq_rel);
-        if(!request&&hasStarted()&&((opened&&ticks-lastRequest>=30000)||(!terminal.load(std::memory_order_acquire)&&ticks>=nextCheck))){juce::String error;launch(false,error);}
+        if(checkDue(ticks,opened)){juce::String error;launch(false,error);}
     }
 private:
     friend struct StateTestAccess;
+    bool checkDue(int64_t ticks,bool opened) const {
+        return !request&&hasStarted()&&((opened&&ticks-lastRequest>=30000)||ticks>=nextCheck||(!terminal.load(std::memory_order_acquire)&&expired()&&ticks-lastRequest>=300000));
+    }
     bool install(const Permit& permit){
-        if(!permit.valid||!store(permit,permit.issued))return false;
-        current=permit;used.store(true,std::memory_order_release);terminal.store(permit.expired,std::memory_order_release);clockBlocked.store(false,std::memory_order_release);
+        if(!permitFollows(current,permit)||!store(permit,permit.issued))return false;
+        current=permit;used.store(true,std::memory_order_release);terminal.store(permit.expired||permit.revoked,std::memory_order_release);clockBlocked.store(false,std::memory_order_release);
         const auto base=monotonicMs();serverAt=permit.issued;serverTicks=base;highWater=permit.issued;
         leaseDeadline.store(base+juce::jmax(int64_t(0),permit.lease-permit.issued)*1000,std::memory_order_release);
         endDeadline.store(base+juce::jmax(int64_t(0),permit.end-permit.issued)*1000,std::memory_order_release);
-        message={};nextCheck=base+43200000;saveAt=base;return true;
+        message={};nextCheck=base+((permit.expired||permit.revoked)?300000:43200000);saveAt=base;return true;
     }
     juce::File directory;juce::String product,device,endpoint;const char* modulus;
     Permit current;std::unique_ptr<Request> request;
@@ -163,8 +190,8 @@ private:
         if(file.getSize()<=2048){const auto json=juce::JSON::parse(file.loadFileAsString());if(auto* o=json.getDynamicObject()){token=o->getProperty("token").toString();seen=juce::int64(o->getProperty("seen"));}}
         auto permit=verifyPermit(token,product,device,modulus);
         const auto marker=directory.getChildFile("trial.used");const auto saved=marker.getSize()<=1200?verifyPermit(marker.loadFileAsString().trim(),product,device,modulus):Permit{};
-        if(saved.valid&&(!permit.valid||saved.expired))permit=saved;
-        if(!permit.valid)return;current=permit;used.store(true);terminal.store(permit.expired);highWater=juce::jmax(seen,permit.issued);
+        if(newerPermit(saved,permit))permit=saved;
+        if(!permit.valid)return;current=permit;used.store(true);terminal.store(permit.expired||permit.revoked);highWater=juce::jmax(seen,permit.issued);
         const auto ticks=monotonicMs();const auto window=restoreWindow(permit,utcSeconds(),highWater,ticks);clockBlocked.store(window.rollback);leaseDeadline.store(window.lease);endDeadline.store(window.end);
         serverAt=juce::jmax(utcSeconds(),highWater);serverTicks=saveAt=ticks;nextCheck=ticks;wanted.store(true);
     }

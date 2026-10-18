@@ -1,12 +1,14 @@
 #include "PluginProcessor.h"
 #include "license_fixture.h"
 #include "trial_tests.h"
+#include "management_tests.h"
 #include <iostream>
 #include <cstdlib>
 struct DuckLicenseTestAccess {static void active(DuckPocketAudioProcessor& p,bool b){p.license->active.store(b);}};
 static void check(bool b,const char* m){if(!b){std::cerr<<"FAIL "<<m<<'\n';std::abort();}}
 int main(){
  juce::ScopedJuceInitialiser_GUI init;
+ runManagementTests("DuckPocket",managementfixture::DuckPocketactive,managementfixture::DuckPocketexpired,managementfixture::DuckPocketextended,managementfixture::DuckPocketrevoked,managementfixture::DuckPocketrestored);
  runTrialTests("DuckPocket",trialfixture::DuckPocketactive,trialfixture::DuckPocketexpired,testLicense,pocket::licenseModulus);
  check(pocket::verifyLicense(testLicense,testDevice,testModulus),"standard RSA SHA256 signature accepted");
  check(!pocket::verifyLicense(testLicense,testDevice),"test key cannot activate production");

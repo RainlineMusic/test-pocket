@@ -5,6 +5,7 @@
 #include <cstdlib>
 namespace rainlinetrial {
 struct StateTestAccess {
+    static bool naturalExpiryCheckDue(State& state){state.endDeadline.store(monotonicMs()-1);state.nextCheck=monotonicMs()+43200000;state.lastRequest=monotonicMs()-300001;return state.checkDue(monotonicMs(),false);}
     template<class T> static State& state(T& license){return license.trial;}
     static void clear(State& state){state.setSuspended(true);state.current={};state.used.store(false);state.terminal.store(false);state.clockBlocked.store(false);state.directory.getChildFile("trial.state").deleteFile();state.directory.getChildFile("trial.used").deleteFile();state.setSuspended(false);}
 
