@@ -150,6 +150,7 @@ private:
     }
 };
 class LicenseState : private juce::Timer {
+    friend struct rainlinetrial::StateTestAccess;
 public:
     std::atomic<bool> active{false};
     const juce::String deviceCode=localDeviceCode();
@@ -158,6 +159,7 @@ public:
     // Safe to call from a processor constructor; timer owns request state.
     bool usable() const noexcept {return active.load(std::memory_order_acquire)||trial.usable();}
     bool startTrial(bool accepted,juce::String& error){return trial.start(accepted,error);}
+    bool trialUsable() const noexcept{return !active.load(std::memory_order_acquire)&&trial.usable();}
     bool trialStarted() const noexcept{return trial.hasStarted();}
     bool trialExpired() const noexcept{return trial.expired();}
     bool trialBusy() const{return trial.busy();}
@@ -213,10 +215,11 @@ private:
             const bool revoked=licenseMarkedRevoked(key,marker)||licenseMarkedRevoked(key,sessionRevoked);
             active.store(!revoked&&verifyLicense(key,deviceCode),std::memory_order_release);
         }
+        trial.setSuspended(active.load(std::memory_order_acquire));
     }
     void timerCallback() override {
-        trial.poll();
-        refresh(); // Reject stale replies if another plug-in format replaced the file.
+        refresh();
+        trial.poll(); // Reject stale replies if another plug-in format replaced the file.
         if(verification){
             if(!verification->done.load(std::memory_order_acquire)&&juce::Time::getMillisecondCounterHiRes()-verificationStarted>5000)verification.reset();
             else if(verification->done.load(std::memory_order_acquire)){

@@ -168,9 +168,10 @@ private:
     juce::Label deviceCodeLabel;
     std::unique_ptr<juce::FileChooser> licenseChooser;
     juce::TextButton trialButton{"Trial"},trialStartButton{"Start 7 day trial"},activationCloseButton{"Close"};
-    juce::ToggleButton trialAgreement{"I accept"};
-    juce::HyperlinkButton trialTerms{"trial licence terms",juce::URL("https://rainlinemusic.com/trial?lang=en&version=2026-10-18-trial-v1")};
-    juce::HyperlinkButton trialPrivacy{"Privacy policy",juce::URL("https://rainlinemusic.com/privacy?lang=en")};
+    juce::Label trialAccept{"", "I accept the"},trialAnd{"", "and"};
+    juce::ToggleButton trialAgreement{""};
+    juce::HyperlinkButton trialTerms{"trial terms",juce::URL("https://rainlinemusic.com/trial?lang=en&version=2026-10-18-trial-v1")};
+    juce::HyperlinkButton trialPrivacy{"privacy policy",juce::URL("https://rainlinemusic.com/privacy?lang=en")};
     bool offlineActivation=false,trialActivation=false,activationOverride=false;
     bool activationBackdropDirty=true;
     juce::String lastOnlineMessage;
@@ -178,6 +179,7 @@ private:
     void updateActivationColours();
     void setActivationMode(bool offline);
     void setTrialMode();
+    void openActivation();
     void importLicense(const juce::File&);
     ModernDial influence{look,"Influence","Depth","%",0xff5987ff};
     ModernDial duration{look,"Duration","Sidechain length","ms",0xff32d4cb,true,false,false,"AUTO"};

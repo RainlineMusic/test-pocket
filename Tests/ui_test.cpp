@@ -1,6 +1,8 @@
 #include "PluginEditor.h"
 #include <iostream>
-struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p,bool active=true){p.license->active.store(active);}};
+#include "trial_tests.h"
+struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p,bool active=true){p.license->active.store(active);}
+ static auto& trial(DuckPocketAudioProcessor& p){return rainlinetrial::StateTestAccess::state(*p.license);}};
 #include <cstdlib>
 #include <thread>
 #include <chrono>
@@ -24,6 +26,17 @@ struct DuckUiTestAccess {
   e.setTrialMode();e.frameTick();if(!e.trialActivation||e.trialStartButton.isEnabled())return false;
   e.trialAgreement.setToggleState(true,juce::dontSendNotification);e.trialAgreement.onClick();const bool enabled=e.trialStartButton.isEnabled();
   e.trialAgreement.setToggleState(false,juce::dontSendNotification);e.trialAgreement.onClick();return enabled&&activationControlsFit(e);
+ }
+ static bool trialUpgrade(DuckPocketAudioProcessorEditor& e){
+  auto& p=e.audioProcessor;auto& state=DuckLicenseTestAccess::trial(p);
+  const auto permit=rainlinetrial::verifyPermit(trialfixture::DuckPocketactive,"DuckPocket",trialfixture::device,trialfixture::modulus);
+  if(!rainlinetrial::StateTestAccess::accept(state,permit)||!p.hasActiveTrial())return false;
+  rainlinetrial::StateTestAccess::lapseLease(state);e.setTrialMode();if(!e.trialActivation||e.trialStartButton.isVisible())return false;
+  if(!rainlinetrial::StateTestAccess::accept(state,permit))return false;
+  e.openActivation();if(!e.activationPanel.isVisible()||!e.activationOverride)return false;e.trialButton.onClick();if(e.activationPanel.isVisible()||e.activationOverride)return false;
+  e.openActivation();rainlinetrial::StateTestAccess::lapseEnd(state);e.trialButton.onClick();if(!e.activationPanel.isVisible())return false;
+  DuckLicenseTestAccess::activate(p);e.frameTick();if(e.activationPanel.isVisible())return false;
+  rainlinetrial::StateTestAccess::clear(state);DuckLicenseTestAccess::activate(p,false);return true;
  }
  static void activationMode(DuckPocketAudioProcessorEditor& e,bool offline){e.setActivationMode(offline);}
  static juce::String deviceCode(DuckPocketAudioProcessorEditor& e){return e.deviceCodeInput.getText();}
@@ -123,6 +136,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"trial activation capture");}
   e->setSize(400,453);check(DuckUiTestAccess::trialMode(*e),"trial controls fit compact window");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial-compact.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"compact trial activation capture");}
+  check(DuckUiTestAccess::trialUpgrade(*e),"active trial upgrade, return, expiry and paid states");
   e->setSize(800,905);DuckUiTestAccess::activationMode(*e,false);
   DuckLicenseTestAccess::activate(p);DuckUiTestAccess::tick(*e);check(!DuckUiTestAccess::activationShown(*e),"activation shared with open editor");
   p.listenSidechain.store(true);DuckUiTestAccess::collapse(*e,false);check(!p.listenSidechain.load(),"collapse stops audition");DuckUiTestAccess::collapse(*e,true);

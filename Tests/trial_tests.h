@@ -5,6 +5,9 @@
 #include <cstdlib>
 namespace rainlinetrial {
 struct StateTestAccess {
+    template<class T> static State& state(T& license){return license.trial;}
+    static void clear(State& state){state.setSuspended(true);state.current={};state.used.store(false);state.terminal.store(false);state.clockBlocked.store(false);state.directory.getChildFile("trial.state").deleteFile();state.directory.getChildFile("trial.used").deleteFile();state.setSuspended(false);}
+
     static bool accept(State& state,const Permit& permit){return state.install(permit);}
     static void lapseLease(State& state){state.leaseDeadline.store(monotonicMs()-1);}
     static void lapseEnd(State& state){state.endDeadline.store(monotonicMs()-1);}
@@ -13,6 +16,8 @@ struct StateTestAccess {
 inline void runTrialTests(const juce::String& product,const char* activeToken,const char* expiredToken,const char* paidToken,const char* productionModulus){
     auto require=[](bool condition,const char* label){if(!condition){std::cerr<<"FAIL trial: "<<label<<'\n';std::abort();}std::cout<<"PASS trial: "<<label<<'\n';};
     using namespace rainlinetrial;
+    require(responseError("trial_not_configured",503)!=responseError({},0),"server setup error is distinct from an internet outage");
+    require(responseError("rate_limited",429).containsIgnoreCase("wait"),"rate-limit response explains retry");
     const auto permit=verifyPermit(activeToken,product,trialfixture::device,trialfixture::modulus,trialfixture::nonce);
     const auto ended=verifyPermit(expiredToken,product,trialfixture::device,trialfixture::modulus,trialfixture::nonce);
     require(permit.valid&&!permit.expired&&ended.valid&&ended.expired,"PHP signatures and terminal status match C++");
@@ -35,6 +40,9 @@ inline void runTrialTests(const juce::String& product,const char* activeToken,co
         juce::String error;require(!state.start(false,error)&&!state.busy(),"unchecked agreement starts no network request");
         require(StateTestAccess::accept(state,permit)&&state.usable()&&state.hasStarted(),"verified permit activates and persists");
         require(dir.getChildFile("trial.used").existsAsFile()&&dir.getChildFile("trial.state").existsAsFile(),"separate used marker and state are saved");
+        state.setSuspended(true);state.onOpen();state.poll();
+        require(!state.busy()&&!state.usable()&&!state.start(true,error),"paid activation disables trial use, starts and background checks");
+        state.setSuspended(false);require(state.usable(),"suspension preserves original trial dates");
         StateTestAccess::lapseLease(state);require(!state.usable()&&!state.expired(),"offline lease lapse blocks processing without consuming remaining trial");
         require(StateTestAccess::accept(state,permit)&&state.usable(),"valid online confirmation restores remaining trial");
         StateTestAccess::lapseEnd(state);require(!state.usable()&&state.expired(),"expiry enforced without GUI timer callbacks");

@@ -16,6 +16,15 @@ inline juce::String platformName(){
 #endif
 }
 inline juce::String trialText(const char* ru,const char* en){return juce::SystemStats::getUserLanguage().startsWithIgnoreCase("ru")?juce::String::fromUTF8(ru):juce::String(en);}
+inline juce::String responseError(const juce::String& error,int status){
+    if(error=="trial_not_configured")return trialText("Пробная версия на сервере ещё не настроена. Напишите в поддержку.","Trial server setup is incomplete. Please contact support.");
+    if(error=="accept_trial_terms")return "Please update the plug-in to accept the current trial terms.";
+    if(error=="trial_not_started")return "Trial record was not found. Please contact support.";
+    if(error=="rate_limited"||status==429)return "Too many trial requests. Please wait a minute and retry.";
+    if(status==200)return "Invalid trial server response. Please contact support.";
+    if(status>=500)return "Trial server is temporarily unavailable. Please try again later.";
+    return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
+}
 struct Permit {
     juce::String token,id,device,nonce;
     int64_t start=0,end=0,issued=0,lease=0;
@@ -55,7 +64,7 @@ public:
     }
     ~Request() override {signalThreadShouldExit();std::shared_ptr<juce::WebInputStream> s;{const juce::ScopedLock l(lock);s=stream;}if(s)s->cancel();stopThread(-1);}
     const juce::String nonce;
-    std::atomic<bool> done{false};juce::String token,error;
+    std::atomic<bool> done{false};juce::String token,error;int status=0;
 private:
     juce::String endpoint,body;juce::CriticalSection lock;std::shared_ptr<juce::WebInputStream> stream;
     void run() override {
@@ -64,6 +73,7 @@ private:
         {const juce::ScopedLock l(lock);stream=s;}
         if(threadShouldExit()){s->cancel();done.store(true,std::memory_order_release);return;}
         if(s->connect(nullptr)){
+            status=s->getStatusCode();
             juce::MemoryOutputStream response;std::array<char,512> buffer{};
             while(!threadShouldExit()&&!s->isExhausted()&&response.getDataSize()<=8192){const auto n=s->read(buffer.data(),int(buffer.size()));if(n<=0)break;response.write(buffer.data(),size_t(n));}
             if(!threadShouldExit()&&!s->isError()&&s->isExhausted()&&response.getDataSize()<=8192){
@@ -73,6 +83,7 @@ private:
         done.store(true,std::memory_order_release);
     }
 };
+struct StateTestAccess;
 class State {
 public:
     State(juce::File folder,juce::String productId,juce::String deviceCode,juce::String activationApi,const char* publicKey)
@@ -80,32 +91,38 @@ public:
         if(activationApi.endsWith("/activate"))endpoint=activationApi.dropLastCharacters(8)+"trial";
         load();
     }
-    bool usable() const noexcept {return used.load(std::memory_order_acquire)&&!clockBlocked.load(std::memory_order_acquire)&&!terminal.load(std::memory_order_acquire)&&monotonicMs()<leaseDeadline.load(std::memory_order_acquire)&&monotonicMs()<endDeadline.load(std::memory_order_acquire);}
+    bool usable() const noexcept {return !suspended.load(std::memory_order_acquire)&&used.load(std::memory_order_acquire)&&!clockBlocked.load(std::memory_order_acquire)&&!terminal.load(std::memory_order_acquire)&&monotonicMs()<leaseDeadline.load(std::memory_order_acquire)&&monotonicMs()<endDeadline.load(std::memory_order_acquire);}
     bool hasStarted() const noexcept{return used.load(std::memory_order_acquire);}
     bool expired() const noexcept{return terminal.load(std::memory_order_acquire)||(hasStarted()&&!clockBlocked.load(std::memory_order_acquire)&&monotonicMs()>=endDeadline.load(std::memory_order_acquire));}
     bool busy() const {return request!=nullptr;}
-    void onOpen() noexcept{if(hasStarted())wanted.store(true,std::memory_order_release);}
+    void onOpen() noexcept{if(hasStarted()&&!suspended.load(std::memory_order_acquire))wanted.store(true,std::memory_order_release);}
+    void setSuspended(bool value){
+        suspended.store(value,std::memory_order_release);
+        if(value){wanted.store(false,std::memory_order_release);request.reset();}
+    }
     juce::String status() const {
         if(expired())return trialText("Пробный период закончился.","Trial has ended.");
-        if(hasStarted()&&!usable())return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
+        if(hasStarted()&&!usable()&&message.isEmpty())return trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");
         return message;
     }
     bool start(bool accepted,juce::String& error){
+        if(suspended.load(std::memory_order_acquire)){error="A purchased licence is already active.";return false;}
         if(expired()){error=status();return false;}
         if(hasStarted()){wanted.store(true,std::memory_order_release);error=status();return true;}
         if(!accepted){error="Please accept the trial terms.";return false;}
         return launch(true,error);
     }
     void poll(){
+        if(suspended.load(std::memory_order_acquire))return;
         const auto ticks=monotonicMs();
         if(request){
-            if(!request->done.load(std::memory_order_acquire)&&ticks-requestAt>10000){request.reset();message=status();nextCheck=ticks+60000;}
+            if(!request->done.load(std::memory_order_acquire)&&ticks-requestAt>10000){request.reset();message=responseError({},0);nextCheck=ticks+60000;}
             else if(request->done.load(std::memory_order_acquire)){
                 const auto permit=verifyPermit(request->token,product,device,modulus,request->nonce);
                 if(permit.valid&&(!current.valid||(permit.id==current.id&&permit.start==current.start&&permit.end==current.end))){
                     if(!install(permit)) {message="Cannot save trial permission. Check folder permissions.";nextCheck=ticks+60000;}
                 }else {
-                    message=request->error=="accept_trial_terms"?"Please update the plug-in to accept the current trial terms.":trialText("Не удалось проверить статус пробной версии, пожалуйста подключитесь к интернету.","Cannot verify trial status. Please connect to the internet.");nextCheck=ticks+60000;
+                    message=responseError(request->error,request->status);nextCheck=ticks+60000;
                 }
                 request.reset();
             }
@@ -126,7 +143,7 @@ private:
     }
     juce::File directory;juce::String product,device,endpoint;const char* modulus;
     Permit current;std::unique_ptr<Request> request;
-    std::atomic<bool> used{false},terminal{false},clockBlocked{false},wanted{false};
+    std::atomic<bool> used{false},terminal{false},clockBlocked{false},wanted{false},suspended{false};
     std::atomic<int64_t> leaseDeadline{0},endDeadline{0};
     int64_t highWater=0,serverAt=0,serverTicks=0,nextCheck=0,saveAt=0,requestAt=0,lastRequest=-30000;
     juce::String message;

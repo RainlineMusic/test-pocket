@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PLUGIN_VERSION: "1.0.2"
+  PLUGIN_VERSION: "1.0.3"
   DUCK_LICENSE_API_URL: https://rainlinemusic.com/api/v1/activate
 
 jobs:

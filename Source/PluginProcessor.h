@@ -27,6 +27,7 @@ public:
     bool trialExpired() const noexcept{return license->trialExpired();}
     bool trialBusy() const{return license->trialBusy();}
     juce::String trialMessage() const{return license->trialMessage();}
+    bool hasActiveTrial() const noexcept{return license->trialUsable();}
     bool hasPaidLicense() const noexcept{return license->paid();}
     bool activateLicense(const juce::String& key,juce::String& error){return license->activate(key,error);}
     juce::String licenseDeviceCode() const {return license->deviceCode;}
