@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "LicensePublicKey.h"
 #include "LicenseConfig.h"
+#include "TrialLicense.h"
 
 namespace pocket {
 // 128 bits of a product-scoped hash, shown as decimal digits + typo checksum.
@@ -73,7 +74,7 @@ private:
     juce::CriticalSection lock;
     std::shared_ptr<juce::WebInputStream> stream;
     void run() override {
-        auto object=std::make_unique<juce::DynamicObject>();object->setProperty("product","duck-pocket");object->setProperty("protocol",2);object->setProperty("key",shortKey);object->setProperty("device",device);
+        auto object=std::make_unique<juce::DynamicObject>();object->setProperty("product","duck-pocket");object->setProperty("protocol",2);object->setProperty("key",shortKey);object->setProperty("device",device);object->setProperty("platform",rainlinetrial::platformName());
         auto s=std::make_shared<juce::WebInputStream>(juce::URL(api).withPOSTData(juce::JSON::toString(juce::var(object.release()),true)),true);
         s->withCustomRequestCommand("POST").withExtraHeaders("Content-Type: application/json\r\nAccept: application/json\r\n").withConnectionTimeout(8000).withNumRedirectsToFollow(0);
         {const juce::ScopedLock l(lock);stream=s;}
@@ -82,7 +83,7 @@ private:
         else if(s->getStatusCode()!=200) {
             switch(s->getStatusCode()) {
                 case 403:error="Invalid or disabled key. Check your purchase email.";break;
-                case 409:error="Device limit reached. Manage devices at rainlinemusic.su/account.";break;
+                case 409:error="Device limit reached. Manage devices at rainlinemusic.com/account.";break;
                 case 429:error="Too many attempts. Try again in a minute.";break;
                 case 503:error="Activation server is temporarily unavailable. Try again later.";break;
                 default:error="Online activation failed. Try again or use Offline.";break;
@@ -135,7 +136,7 @@ private:
     juce::String api,device; juce::CriticalSection lock;
     std::shared_ptr<juce::WebInputStream> stream;
     void run() override {
-        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("token",token);o->setProperty("device",device);
+        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("token",token);o->setProperty("device",device);o->setProperty("platform",rainlinetrial::platformName());
         auto s=std::make_shared<juce::WebInputStream>(juce::URL(api).withPOSTData(juce::JSON::toString(juce::var(o.release()),true)),true);
         s->withCustomRequestCommand("POST").withExtraHeaders("Content-Type: application/json\r\nAccept: application/json\r\n").withConnectionTimeout(3000).withNumRedirectsToFollow(0);
         {const juce::ScopedLock l(lock);stream=s;}
@@ -155,10 +156,17 @@ public:
     static juce::File file() {return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("RainlineMusic/DuckPocket/license.key");}
     LicenseState(){refresh();startTimer(100);}
     // Safe to call from a processor constructor; timer owns request state.
-    void checkOnOpen() noexcept {verificationWanted.store(true,std::memory_order_release);}
+    bool usable() const noexcept {return active.load(std::memory_order_acquire)||trial.usable();}
+    bool startTrial(bool accepted,juce::String& error){return trial.start(accepted,error);}
+    bool trialStarted() const noexcept{return trial.hasStarted();}
+    bool trialExpired() const noexcept{return trial.expired();}
+    bool trialBusy() const{return trial.busy();}
+    bool paid() const noexcept{return active.load(std::memory_order_acquire);}
+    void checkOnOpen() noexcept {verificationWanted.store(true,std::memory_order_release);trial.onOpen();}
     ~LicenseState() override {stopTimer();request.reset();verification.reset();}
     bool onlineBusy() const {return request!=nullptr;}
-    juce::String onlineMessage() const {return message;}
+    juce::String trialMessage() const{return trial.status();}
+    juce::String onlineMessage() const {return message.isNotEmpty()?message:trial.status();}
     bool activate(const juce::String& key,juce::String& error,bool serverConfirmed=false){
         if(deviceCode.isEmpty()){error="System device ID is unavailable. Contact support.";return false;}
         if(!verifyLicense(key,deviceCode)){error="Invalid license or license belongs to another device.";return false;}
@@ -186,6 +194,7 @@ public:
         message="Activating...";request=std::make_unique<LicenseRequest>(api,key,deviceCode);startTimer(100);return true;
     }
 private:
+    rainlinetrial::State trial{file().getParentDirectory(),"DuckPocket",deviceCode,DUCK_LICENSE_API_URL,licenseModulus};
     juce::String cached,cachedRevocation,sessionRevoked,message;
     bool checked=false;
     std::unique_ptr<LicenseRequest> request;
@@ -206,6 +215,7 @@ private:
         }
     }
     void timerCallback() override {
+        trial.poll();
         refresh(); // Reject stale replies if another plug-in format replaced the file.
         if(verification){
             if(!verification->done.load(std::memory_order_acquire)&&juce::Time::getMillisecondCounterHiRes()-verificationStarted>5000)verification.reset();

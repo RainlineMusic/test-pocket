@@ -212,8 +212,8 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
 #endif
     addChildComponent(activationPanel);
     activationPanel.setOpaque(true);
-    for(auto* button:{&activateButton,&onlineButton,&offlineButton,&copyDeviceButton,&chooseLicenseButton})button->getProperties().set("pocket.activationText",true);
-    for(auto* c:std::initializer_list<juce::Component*>{&activationTitle,&activationMessage,&activationStatus,&licenseInput,&activateButton,&onlineButton,&offlineButton,&deviceCodeInput,&deviceCodeLabel,&copyDeviceButton,&chooseLicenseButton})activationPanel.addAndMakeVisible(c);
+    for(auto* button:{&activateButton,&onlineButton,&offlineButton,&copyDeviceButton,&chooseLicenseButton,&trialButton,&trialStartButton,&activationCloseButton})button->getProperties().set("pocket.activationText",true);
+    for(auto* c:std::initializer_list<juce::Component*>{&activationTitle,&activationMessage,&activationStatus,&licenseInput,&activateButton,&onlineButton,&offlineButton,&deviceCodeInput,&deviceCodeLabel,&copyDeviceButton,&chooseLicenseButton,&trialButton,&trialStartButton,&trialAgreement,&trialTerms,&trialPrivacy,&activationCloseButton})activationPanel.addAndMakeVisible(c);
     activationTitle.setFont(pocketFont(19,false,true));activationMessage.setFont(uiFont(12));licenseInput.setFont(uiFont(13));deviceCodeInput.setFont(uiFont(11));deviceCodeLabel.setFont(uiFont(12));
     activationTitle.setText("Duck Pocket",juce::dontSendNotification);activateButton.setButtonText("Activate");
     activationTitle.setJustificationType(juce::Justification::centred);
@@ -224,6 +224,10 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
     for(auto* input:{&licenseInput,&deviceCodeInput}){input->setIndents(8,6);input->setScrollbarsShown(false);}
     deviceCodeLabel.setText("Device code",juce::dontSendNotification);
     onlineButton.onClick=[this]{setActivationMode(false);};offlineButton.onClick=[this]{setActivationMode(true);};
+    trialButton.onClick=[this]{setTrialMode();};
+    trialAgreement.onClick=[this]{trialStartButton.setEnabled(!audioProcessor.trialBusy()&&(audioProcessor.trialStarted()||trialAgreement.getToggleState()));};
+    trialStartButton.onClick=[this]{juce::String error;lastOnlineMessage.clear();if(!audioProcessor.startTrial(trialAgreement.getToggleState(),error))activationStatus.setText(error,juce::dontSendNotification);};
+    activationCloseButton.onClick=[this]{activationOverride=false;};
     copyDeviceButton.onClick=[this]{juce::SystemClipboard::copyTextToClipboard(pocket::displayDeviceCode(audioProcessor.licenseDeviceCode()));};
     activateButton.onClick=[this]{juce::String error;lastOnlineMessage.clear();if(audioProcessor.startOnlineActivation(licenseInput.getText(),error))activationStatus.setText("Activating...",juce::dontSendNotification);else activationStatus.setText(error,juce::dontSendNotification);};
     licenseInput.onReturnKey=[this]{if(!audioProcessor.onlineActivationBusy())activateButton.triggerClick();};
@@ -256,14 +260,29 @@ DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){licenseChooser
 #endif
     audioProcessor.listenSidechain.store(false);if(attackGesture&&attackAttach)attackAttach->endGesture();attackAttach.reset();saveSize();audioProcessor.editorOpen.store(false);if(rangeGesture){lowAttach->endGesture();highAttach->endGesture();}if(processRangeGesture){processLowAttach->endGesture();processHighAttach->endGesture();}setLookAndFeel(nullptr);}
 void DuckPocketAudioProcessorEditor::setActivationMode(bool offline){
+    trialActivation=false;trialButton.setToggleState(false,juce::dontSendNotification);
+    for(auto* c:std::initializer_list<juce::Component*>{&trialAgreement,&trialTerms,&trialPrivacy,&trialStartButton})c->setVisible(false);
+    activationCloseButton.setVisible(activationOverride&&audioProcessor.isActivated());
     offlineActivation=offline;activationPanel.offline=offline;activationPanel.dragging=false;
     onlineButton.setToggleState(!offline,juce::dontSendNotification);offlineButton.setToggleState(offline,juce::dontSendNotification);
     licenseInput.setVisible(!offline);activateButton.setVisible(!offline);
     for(auto* c:std::initializer_list<juce::Component*>{&deviceCodeInput,&deviceCodeLabel,&copyDeviceButton,&chooseLicenseButton})c->setVisible(offline);
-    activationMessage.setText(offline?(audioProcessor.licenseDeviceCode().isEmpty()?"System device ID is unavailable. Contact support.":"Get your file at rainlinemusic.su/account.\nDrop it here or choose a file below."):"Enter the license key from your purchase email.",juce::dontSendNotification);
+    activationMessage.setText(offline?(audioProcessor.licenseDeviceCode().isEmpty()?"System device ID is unavailable. Contact support.":"Get your file at rainlinemusic.com/account.\nDrop it here or choose a file below."):"Enter the license key from your purchase email.",juce::dontSendNotification);
     activationStatus.setText({},juce::dontSendNotification);
     copyDeviceButton.setEnabled(audioProcessor.licenseDeviceCode().isNotEmpty());lastOnlineMessage.clear();resized();activationPanel.repaint();
 }
+void DuckPocketAudioProcessorEditor::setTrialMode(){
+    if(audioProcessor.trialExpired())return;
+    setActivationMode(false);trialActivation=true;
+    onlineButton.setToggleState(false,juce::dontSendNotification);offlineButton.setToggleState(false,juce::dontSendNotification);trialButton.setToggleState(true,juce::dontSendNotification);
+    licenseInput.setVisible(false);activateButton.setVisible(false);
+    for(auto* c:std::initializer_list<juce::Component*>{&trialAgreement,&trialTerms,&trialPrivacy,&trialStartButton})c->setVisible(true);
+    trialAgreement.setVisible(!audioProcessor.trialStarted());
+    activationMessage.setText("7 days of full access. Internet is required to start\nand verify your trial at least once every 24 hours.",juce::dontSendNotification);
+    trialStartButton.setButtonText(audioProcessor.trialStarted()?"Check connection":"Start 7 day trial");
+    activationStatus.setText(audioProcessor.trialMessage(),juce::dontSendNotification);lastOnlineMessage.clear();resized();
+}
+
 void DuckPocketAudioProcessorEditor::importLicense(const juce::File& file){
     juce::String error;if(audioProcessor.importLicenseFile(file,error))activationPanel.setVisible(false);else activationStatus.setText(error,juce::dontSendNotification);
 }
@@ -315,7 +334,7 @@ juce::StringArray rendererNames;
 #if DUCK_ENABLE_OPENGL && ! JUCE_WINDOWS
 root.addSeparator();root.addItem(401,"OpenGL (experimental)",true,glowRenderer!=nullptr);
 #endif
-juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);root.addItem(302,"Sidechain normalization",true,audioProcessor.parameters.getRawParameterValue("scNormalize")->load()>.5f);auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;
+juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);root.addItem(302,"Sidechain normalization",true,audioProcessor.parameters.getRawParameterValue("scNormalize")->load()>.5f);if(!audioProcessor.hasPaidLicense()){root.addSeparator();root.addItem(9900,"Activate purchased licence...");}auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;if(id==9900){safe->activationOverride=true;safe->setActivationMode(false);return;}
 #if JUCE_WINDOWS
 if(id>=500&&id<500+rendererNames.size()){safe->setWindowsRenderer(rendererNames[id-500],true);return;}
 #endif
@@ -371,7 +390,7 @@ void DuckPocketAudioProcessorEditor::resized(){
     expandButton.setBounds(scaled(320,753,160,36));
     listenButton.setVisible(filtersExpanded);listenButton.setBounds(scaled(477,789,32,32));
     activationPanel.setBounds(getLocalBounds());
-    const float baseHeight=offlineActivation?318.f:244.f;
+    const float baseHeight=trialActivation?328.f:(offlineActivation?318.f:244.f);
     // Enlarge all content together. At the minimum editor size, fit the card
     // proportionally rather than clipping controls outside the host window.
     const float scale=juce::jmin(1.5f,float(getWidth()-24)/360.f,float(getHeight()-24)/baseHeight);
@@ -382,15 +401,19 @@ void DuckPocketAudioProcessorEditor::resized(){
     const auto card=activationPanel.card;
     auto bounds=[&](float x,float y,float w,float h){return (juce::Rectangle<float>(x,y,w,h)*scale).toNearestInt().translated(card.getX(),card.getY());};
     activationTitle.setBounds(bounds(20,20,320,26));
-    onlineButton.setBounds(bounds(20,62,156,32));offlineButton.setBounds(bounds(184,62,156,32));
-    activationMessage.setBounds(bounds(20,104,320,44));activationStatus.setBounds(bounds(20,148,320,36));
+    onlineButton.setBounds(bounds(20,62,100,32));offlineButton.setBounds(bounds(128,62,100,32));trialButton.setBounds(bounds(236,62,104,32));
+    activationMessage.setBounds(bounds(20,104,320,44));activationStatus.setBounds(bounds(20,148,320,trialActivation?52:36));
+    trialAgreement.setBounds(bounds(20,208,100,28));trialTerms.setBounds(bounds(112,208,228,28));
+    trialPrivacy.setBounds(bounds(20,240,320,24));trialStartButton.setBounds(bounds(20,276,320,32));
+    activationCloseButton.setBounds(bounds(282,24,58,24));
+    trialTerms.setFont(uiFont(12*scale),true,juce::Justification::centredLeft);trialPrivacy.setFont(uiFont(11*scale),true,juce::Justification::centred);
     licenseInput.setBounds(bounds(20,190,230,32));activateButton.setBounds(bounds(258,190,82,32));
     deviceCodeLabel.setBounds(bounds(20,184,320,18));deviceCodeInput.setBounds(bounds(20,208,320,44));
     copyDeviceButton.setBounds(bounds(20,266,156,32));chooseLicenseButton.setBounds(bounds(184,266,156,32));
     activationTitle.setFont(pocketFont(19*scale,false,true));activationMessage.setFont(uiFont(12*scale));activationStatus.setFont(uiFont(12*scale));deviceCodeLabel.setFont(uiFont(12*scale));
     licenseInput.setFont(uiFont(13*scale));deviceCodeInput.setFont(uiFont(11*scale));
     for(auto* input:{&licenseInput,&deviceCodeInput})input->setIndents(juce::roundToInt(8*scale),juce::roundToInt(6*scale));
-    for(auto* button:{&activateButton,&onlineButton,&offlineButton,&copyDeviceButton,&chooseLicenseButton})button->getProperties().set("pocket.activationScale",scale);
+    for(auto* button:{&activateButton,&onlineButton,&offlineButton,&copyDeviceButton,&chooseLicenseButton,&trialButton,&trialStartButton,&activationCloseButton})button->getProperties().set("pocket.activationScale",scale);
     updateActivationColours();
     activationBackdropDirty=true;
     activationPanel.toFront(false);
@@ -689,6 +712,8 @@ void DuckPocketAudioProcessorEditor::updateActivationColours(){
     const auto palette=look.tokens();activationPanel.palette=palette;
     activationTitle.setColour(juce::Label::textColourId,palette.ink);activationMessage.setColour(juce::Label::textColourId,palette.muted);deviceCodeLabel.setColour(juce::Label::textColourId,palette.muted);
     activationStatus.setColour(juce::Label::textColourId,palette.out);
+    trialAgreement.setColour(juce::ToggleButton::textColourId,palette.ink);trialAgreement.setColour(juce::ToggleButton::tickColourId,palette.out);trialAgreement.setColour(juce::ToggleButton::tickDisabledColourId,palette.muted);
+    trialTerms.setColour(juce::HyperlinkButton::textColourId,palette.out);trialPrivacy.setColour(juce::HyperlinkButton::textColourId,palette.muted);
     for(auto* input:{&licenseInput,&deviceCodeInput}){
         input->setColour(juce::TextEditor::backgroundColourId,palette.glass);input->setColour(juce::TextEditor::textColourId,palette.ink);
         input->setColour(juce::TextEditor::outlineColourId,palette.border);input->setColour(juce::TextEditor::focusedOutlineColourId,palette.out);
@@ -772,13 +797,19 @@ void DuckPocketAudioProcessorEditor::setOpenGL(bool enabled,bool persist){
 }
 #endif
 void DuckPocketAudioProcessorEditor::frameTick(){
-    const bool showActivation=!audioProcessor.isActivated();
+    if(audioProcessor.hasPaidLicense())activationOverride=false;
+ const bool showActivation=!audioProcessor.isActivated()||activationOverride;
     if(showActivation!=activationPanel.isVisible()){
         activationPanel.setVisible(showActivation);activationBackdropDirty=true;
         if(!showActivation)activationPanel.backdrop={};
     }
     activateButton.setEnabled(!audioProcessor.onlineActivationBusy());
-    {const auto message=audioProcessor.onlineActivationMessage();if(message.isNotEmpty()&&message!=lastOnlineMessage){lastOnlineMessage=message;activationStatus.setText(message,juce::dontSendNotification);}}
+    trialButton.setEnabled(!audioProcessor.trialExpired());
+    if(trialActivation&&audioProcessor.trialExpired())setActivationMode(false);
+    trialStartButton.setButtonText(audioProcessor.trialStarted()?"Check connection":"Start 7 day trial");
+    trialStartButton.setEnabled(!audioProcessor.trialBusy()&&!audioProcessor.trialExpired()&&(audioProcessor.trialStarted()||trialAgreement.getToggleState()));
+    activationCloseButton.setVisible(activationOverride&&audioProcessor.isActivated());
+    {const auto message=trialActivation?audioProcessor.trialMessage():audioProcessor.onlineActivationMessage();if(message.isNotEmpty()&&message!=lastOnlineMessage){lastOnlineMessage=message;activationStatus.setText(message,juce::dontSendNotification);}}
     if(showActivation){
         if(activationBackdropDirty&&(resizeStamp==0||juce::Time::getMillisecondCounterHiRes()-resizeStamp>100))captureActivationBackdrop();
         PocketTrace discard;while(audioProcessor.popTrace(discard)){}

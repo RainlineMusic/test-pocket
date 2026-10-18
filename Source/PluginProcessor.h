@@ -21,7 +21,13 @@ public:
     bool usesExtendedAttack() const noexcept {return extendedAttack->load()>.5f;}
     juce::RangedAudioParameter& attackParameter(){return *parameters.getParameter(usesExtendedAttack()?"attackMs":"attack");}
     bool popTrace(PocketTrace&);
-    bool isActivated() const noexcept {return license->active.load(std::memory_order_acquire);}
+    bool isActivated() const noexcept {return license->usable();}
+    bool startTrial(bool accepted,juce::String& error){return license->startTrial(accepted,error);}
+    bool trialStarted() const noexcept{return license->trialStarted();}
+    bool trialExpired() const noexcept{return license->trialExpired();}
+    bool trialBusy() const{return license->trialBusy();}
+    juce::String trialMessage() const{return license->trialMessage();}
+    bool hasPaidLicense() const noexcept{return license->paid();}
     bool activateLicense(const juce::String& key,juce::String& error){return license->activate(key,error);}
     juce::String licenseDeviceCode() const {return license->deviceCode;}
     bool importLicenseFile(const juce::File& file,juce::String& error){return license->importFile(file,error);}

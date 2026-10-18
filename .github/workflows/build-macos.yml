@@ -3,9 +3,9 @@ name: Build Duck Pocket macOS and Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main, Release-1.0, feature/v1.0.0-duck-pocket, feature/duck-ui-percent-duration, feature/duck-license-sidechain]
+    branches: [main, Release-1.0, feature/v1.0.0-duck-pocket, feature/duck-ui-percent-duration, feature/duck-license-sidechain, feature/seven-day-trial]
   pull_request:
-    branches: [main, Release-1.0]
+    branches: [main, Release-1.0, feature/duck-license-sidechain]
 
 permissions:
   contents: read
@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PLUGIN_VERSION: "1.0.1"
-  DUCK_LICENSE_API_URL: ${{ vars.DUCK_LICENSE_API_URL || 'https://rainlinemusic.su/api/v1/activate' }}
+  PLUGIN_VERSION: "1.0.2"
+  DUCK_LICENSE_API_URL: https://rainlinemusic.com/api/v1/activate
 
 jobs:
   macos:

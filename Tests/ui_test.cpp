@@ -20,6 +20,11 @@ struct DuckUiTestAccess {
   for(auto* child:e.activationPanel.getChildren())if(child->isVisible()&&!card.contains(child->getBounds()))return false;
   return e.getLocalBounds().contains(card);
  }
+ static bool trialMode(DuckPocketAudioProcessorEditor& e){
+  e.setTrialMode();e.frameTick();if(!e.trialActivation||e.trialStartButton.isEnabled())return false;
+  e.trialAgreement.setToggleState(true,juce::dontSendNotification);e.trialAgreement.onClick();const bool enabled=e.trialStartButton.isEnabled();
+  e.trialAgreement.setToggleState(false,juce::dontSendNotification);e.trialAgreement.onClick();return enabled&&activationControlsFit(e);
+ }
  static void activationMode(DuckPocketAudioProcessorEditor& e,bool offline){e.setActivationMode(offline);}
  static juce::String deviceCode(DuckPocketAudioProcessorEditor& e){return e.deviceCodeInput.getText();}
  static bool fileDropAccepted(DuckPocketAudioProcessorEditor& e){return e.activationPanel.isInterestedInFileDrag(juce::StringArray{"one.ducklicense"});}
@@ -114,6 +119,10 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
   e->setSize(400,453);DuckUiTestAccess::activationMode(*e,true);
   check(DuckUiTestAccess::activationControlsFit(*e),"offline controls fit the smallest plugin window");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-offline-compact.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"compact offline activation capture");}
+  e->setSize(800,905);check(DuckUiTestAccess::trialMode(*e),"trial agreement gates activation and controls fit");
+  {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"trial activation capture");}
+  e->setSize(400,453);check(DuckUiTestAccess::trialMode(*e),"trial controls fit compact window");
+  {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial-compact.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"compact trial activation capture");}
   e->setSize(800,905);DuckUiTestAccess::activationMode(*e,false);
   DuckLicenseTestAccess::activate(p);DuckUiTestAccess::tick(*e);check(!DuckUiTestAccess::activationShown(*e),"activation shared with open editor");
   p.listenSidechain.store(true);DuckUiTestAccess::collapse(*e,false);check(!p.listenSidechain.load(),"collapse stops audition");DuckUiTestAccess::collapse(*e,true);
