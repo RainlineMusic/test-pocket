@@ -35,5 +35,34 @@ inline void runManagementTests(const juce::String& product,const char* initialTo
   check(state.hasStarted()&&StateTestAccess::loadedRevision(state)==4,"old terminal marker cannot override a newer restored state");
   state.setSuspended(true);state.onOpen();state.poll();check(!state.busy(),"paid licence still suppresses all trial checks");
  }
+ directory.deleteRecursively();directory.createDirectory();
+ {
+  State writer(directory,product,managementfixture::device,"https://example.invalid/api/v1/activate",managementfixture::modulus);
+  State reader(directory,product,managementfixture::device,"https://example.invalid/api/v1/activate",managementfixture::modulus);
+  check(!reader.hasStarted(),"second host starts without a trial");
+  check(StateTestAccess::accept(writer,first),"first host starts shared trial");
+  StateTestAccess::sync(reader,first.issued);
+  check(reader.hasStarted()&&reader.usable(),"already running second host discovers trial activation");
+  const auto deadline=StateTestAccess::lease(reader),ticks=monotonicMs();
+  StateTestAccess::sync(reader,first.issued+5,ticks+5000);
+  check(StateTestAccess::lease(reader)==deadline,"unchanged shared token cannot renew the offline lease");
+  check(StateTestAccess::accept(writer,extended),"first host saves admin extension");
+  StateTestAccess::sync(reader,extended.issued);
+  check(reader.usable()&&StateTestAccess::loadedRevision(reader)==2,"second host adopts shared extension");
+  check(StateTestAccess::accept(writer,revoked),"first host saves cancellation");
+  check(!StateTestAccess::save(reader),"stale host cannot overwrite newer cancellation");
+  StateTestAccess::sync(reader,revoked.issued);
+  check(reader.expired()&&!reader.usable()&&StateTestAccess::loadedRevision(reader)==3,"second host adopts cancellation");
+  check(!StateTestAccess::accept(reader,extended),"late network response cannot undo shared cancellation");
+  check(StateTestAccess::accept(writer,restored),"first host saves restoration");
+  StateTestAccess::sync(reader,restored.issued);
+  check(reader.usable()&&StateTestAccess::loadedRevision(reader)==4,"second host adopts explicit restoration");
+  directory.getChildFile("trial.used").replaceWithText(juce::String(restoredToken).replace("|active|4|","|active|9|"));
+  StateTestAccess::sync(reader,restored.issued);
+  check(reader.usable()&&StateTestAccess::loadedRevision(reader)==4,"invalid shared signature cannot replace current permission");
+  directory.getChildFile("trial.used").replaceWithText(initialToken);
+  StateTestAccess::sync(reader,restored.issued);
+  check(reader.usable()&&StateTestAccess::loadedRevision(reader)==4,"stale shared marker cannot roll back live permission");
+ }
  directory.deleteRecursively();
 }

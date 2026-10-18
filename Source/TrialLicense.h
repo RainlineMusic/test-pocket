@@ -109,7 +109,7 @@ struct StateTestAccess;
 class State {
 public:
     State(juce::File folder,juce::String productId,juce::String deviceCode,juce::String activationApi,const char* publicKey)
-        :directory(std::move(folder)),product(std::move(productId)),device(std::move(deviceCode)),modulus(publicKey){
+        :directory(std::move(folder)),product(std::move(productId)),device(std::move(deviceCode)),modulus(publicKey),diskLock("RainlineTrial-"+juce::SHA256(directory.getFullPathName().toRawUTF8(),size_t(directory.getFullPathName().getNumBytesAsUTF8())).toHexString().substring(0,24)){
         if(activationApi.endsWith("/activate"))endpoint=activationApi.dropLastCharacters(8)+"trial";
         load();
     }
@@ -117,7 +117,7 @@ public:
     bool hasStarted() const noexcept{return used.load(std::memory_order_acquire);}
     bool expired() const noexcept{return terminal.load(std::memory_order_acquire)||(hasStarted()&&!clockBlocked.load(std::memory_order_acquire)&&monotonicMs()>=endDeadline.load(std::memory_order_acquire));}
     bool busy() const {return request!=nullptr;}
-    void onOpen() noexcept{if(hasStarted()&&!suspended.load(std::memory_order_acquire))wanted.store(true,std::memory_order_release);}
+    void onOpen() noexcept{if(!suspended.load(std::memory_order_acquire))wanted.store(true,std::memory_order_release);}
     void setSuspended(bool value){
         suspended.store(value,std::memory_order_release);
         if(value){wanted.store(false,std::memory_order_release);request.reset();}
@@ -138,6 +138,8 @@ public:
     void poll(){
         if(suspended.load(std::memory_order_acquire))return;
         const auto ticks=monotonicMs();
+        const bool opened=wanted.exchange(false,std::memory_order_acq_rel);
+        if(opened||ticks>=syncAt){syncFromDisk(ticks,utcSeconds());syncAt=ticks+2000;}
         if(request){
             if(!request->done.load(std::memory_order_acquire)&&ticks-requestAt>10000){request.reset();message=responseError({},0);nextCheck=ticks+60000;}
             else if(request->done.load(std::memory_order_acquire)){
@@ -151,7 +153,6 @@ public:
             }
         }
         if(current.valid&&usable()&&ticks-saveAt>=60000){highWater=juce::jmax(highWater,serverAt+(ticks-serverTicks)/1000);store(current,highWater);saveAt=ticks;}
-        const bool opened=wanted.exchange(false,std::memory_order_acq_rel);
         if(checkDue(ticks,opened)){juce::String error;launch(false,error);}
     }
 private:
@@ -168,10 +169,10 @@ private:
         message={};nextCheck=base+((permit.expired||permit.revoked)?300000:43200000);saveAt=base;return true;
     }
     juce::File directory;juce::String product,device,endpoint;const char* modulus;
-    Permit current;std::unique_ptr<Request> request;
+    Permit current;std::unique_ptr<Request> request;juce::InterProcessLock diskLock;
     std::atomic<bool> used{false},terminal{false},clockBlocked{false},wanted{false},suspended{false};
     std::atomic<int64_t> leaseDeadline{0},endDeadline{0};
-    int64_t highWater=0,serverAt=0,serverTicks=0,nextCheck=0,saveAt=0,requestAt=0,lastRequest=-30000;
+    int64_t highWater=0,serverAt=0,serverTicks=0,nextCheck=0,saveAt=0,requestAt=0,lastRequest=-30000,syncAt=0;
     juce::String message;
     bool launch(bool start,juce::String& error){
         if(request){error="Trial verification is already in progress.";return false;}
@@ -179,20 +180,44 @@ private:
         requestAt=lastRequest=monotonicMs();request=std::make_unique<Request>(endpoint,product,device,start);message=start?"Starting trial...":"Checking trial...";return true;
     }
     static bool write(const juce::File& file,const juce::String& data){juce::TemporaryFile temp(file);return temp.getFile().replaceWithText(data)&&temp.overwriteTargetFileWithTemporary();}
+    struct DiskGuard {
+        juce::InterProcessLock& lock;bool locked;
+        explicit DiskGuard(juce::InterProcessLock& value):lock(value),locked(lock.enter(0)){}
+        ~DiskGuard(){if(locked)lock.exit();}
+    };
+    struct Stored {Permit permit;int64_t seen=0;};
+    Stored readStored(){
+        Stored stored;const auto file=directory.getChildFile("trial.state");
+        if(file.getSize()<=2048){const auto json=juce::JSON::parse(file.loadFileAsString());if(auto* o=json.getDynamicObject()){
+            const auto token=o->getProperty("token").toString();
+            stored.permit=token==current.token&&current.valid?current:verifyPermit(token,product,device,modulus);
+            if(stored.permit.valid)stored.seen=juce::int64(o->getProperty("seen"));
+        }}
+        const auto marker=directory.getChildFile("trial.used");
+        const auto token=marker.getSize()<=1200?marker.loadFileAsString().trim():juce::String();
+        const auto saved=token==stored.permit.token&&stored.permit.valid?stored.permit:(token==current.token&&current.valid?current:verifyPermit(token,product,device,modulus));
+        if(permitFollows(stored.permit,saved)&&newerPermit(saved,stored.permit))stored.permit=saved;
+        return stored;
+    }
     bool store(const Permit& permit,int64_t seen){
+        DiskGuard guard(diskLock);if(!guard.locked)return false;
+        const auto stored=readStored();
+        if(!permitFollows(stored.permit,permit)||(stored.permit.token!=permit.token&&newerPermit(stored.permit,permit)))return false;
         if(!directory.createDirectory())return false;
-        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("token",permit.token);o->setProperty("seen",juce::var(juce::int64(seen)));
+        auto o=std::make_unique<juce::DynamicObject>();o->setProperty("token",permit.token);o->setProperty("seen",juce::var(juce::int64(juce::jmax(seen,stored.seen))));
         return write(directory.getChildFile("trial.used"),permit.token)&&write(directory.getChildFile("trial.state"),juce::JSON::toString(juce::var(o.release()),true));
     }
-    void load(){
-        const auto file=directory.getChildFile("trial.state");juce::String token;int64_t seen=0;
-        if(file.getSize()<=2048){const auto json=juce::JSON::parse(file.loadFileAsString());if(auto* o=json.getDynamicObject()){token=o->getProperty("token").toString();seen=juce::int64(o->getProperty("seen"));}}
-        auto permit=verifyPermit(token,product,device,modulus);
-        const auto marker=directory.getChildFile("trial.used");const auto saved=marker.getSize()<=1200?verifyPermit(marker.loadFileAsString().trim(),product,device,modulus):Permit{};
-        if(newerPermit(saved,permit))permit=saved;
-        if(!permit.valid)return;current=permit;used.store(true);terminal.store(permit.expired||permit.revoked);highWater=juce::jmax(seen,permit.issued);
-        const auto ticks=monotonicMs();const auto window=restoreWindow(permit,utcSeconds(),highWater,ticks);clockBlocked.store(window.rollback);leaseDeadline.store(window.lease);endDeadline.store(window.end);
-        serverAt=juce::jmax(utcSeconds(),highWater);serverTicks=saveAt=ticks;nextCheck=ticks;wanted.store(true);
+    void syncFromDisk(int64_t ticks,int64_t wall){
+        DiskGuard guard(diskLock);if(!guard.locked)return;
+        const auto stored=readStored();const auto& permit=stored.permit;
+        if(!permitFollows(current,permit))return;
+        highWater=juce::jmax(highWater,stored.seen,permit.issued);
+        if(current.valid&&(permit.token==current.token||!newerPermit(permit,current)))return;
+        current=permit;used.store(true,std::memory_order_release);terminal.store(permit.expired||permit.revoked,std::memory_order_release);
+        const auto window=restoreWindow(permit,wall,highWater,ticks);
+        clockBlocked.store(window.rollback,std::memory_order_release);leaseDeadline.store(window.lease,std::memory_order_release);endDeadline.store(window.end,std::memory_order_release);
+        serverAt=juce::jmax(wall,highWater);serverTicks=saveAt=ticks;nextCheck=ticks;message.clear();
     }
+    void load(){syncFromDisk(monotonicMs(),utcSeconds());wanted.store(hasStarted(),std::memory_order_release);}
 };
 }

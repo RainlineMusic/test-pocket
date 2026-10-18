@@ -5,6 +5,9 @@
 #include <cstdlib>
 namespace rainlinetrial {
 struct StateTestAccess {
+    static void sync(State& state,int64_t wall,int64_t ticks=monotonicMs()){state.syncFromDisk(ticks,wall);}
+    static int64_t lease(const State& state){return state.leaseDeadline.load();}
+    static bool save(State& state){return state.store(state.current,state.highWater);}
     static int64_t loadedRevision(const State& state){return state.current.revision;}
     static bool naturalExpiryCheckDue(State& state){state.endDeadline.store(monotonicMs()-1);state.nextCheck=monotonicMs()+43200000;state.lastRequest=monotonicMs()-300001;return state.checkDue(monotonicMs(),false);}
     template<class T> static State& state(T& license){return license.trial;}
