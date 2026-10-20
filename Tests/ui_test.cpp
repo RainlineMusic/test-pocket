@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "DesignerGeometry.h"
 #include "defaults_fixture.h"
 #include <iostream>
 #include "trial_tests.h"
@@ -27,6 +28,15 @@ struct DuckUiTestAccess {
  static void renderer(DuckPocketAudioProcessorEditor& e,const juce::String& name){e.setWindowsRenderer(name,false);}
  static std::uint64_t nativeCaches(DuckPocketAudioProcessorEditor& e){return e.nativeChromeBuildCount;}
 #endif
+ static bool activationCloseShown(DuckPocketAudioProcessorEditor& e){return e.activationCloseButton.isVisible();}
+ static bool nativeBypassMask(DuckPocketAudioProcessorEditor& e){
+  const auto mask=e.bypassBlurRegions();
+  auto point=[&](float x,float y){return e.scaled(x,y,1,1).getCentre();};
+  return e.blurArea==e.getLocalBounds()&&mask.containsPoint(point(400,10))&&mask.containsPoint(point(400,200))&&mask.containsPoint(e.outputGain.getBounds().getCentre())&&mask.containsPoint(e.freezeButton.getBounds().getCentre())&&!mask.containsPoint(point(50,20))&&!mask.containsPoint(e.settingsButton.getBounds().getCentre())&&!mask.containsPoint(e.bypassButton.getBounds().getCentre());
+ }
+ static bool rivetsFit(DuckPocketAudioProcessorEditor& e){
+  return e.influence.getBounds().contains(e.scaled(178.8f,42,1,1).getCentre())&&e.duration.getBounds().contains(e.scaled(621.8f,42,1,1).getCentre());
+ }
  static bool activationShown(DuckPocketAudioProcessorEditor& e){return e.activationPanel.isVisible();}
  static bool activationInstructionRetained(DuckPocketAudioProcessorEditor& e){return e.activationMessage.getText()=="Enter the license key from your purchase email."&&e.activationStatus.getText().isNotEmpty()&&e.activationStatus.getY()>=e.activationMessage.getBottom();}
  static juce::Image activationBackdrop(DuckPocketAudioProcessorEditor& e){return e.activationPanel.backdrop;}
@@ -46,8 +56,8 @@ struct DuckUiTestAccess {
   if(!rainlinetrial::StateTestAccess::accept(state,permit)||!p.hasActiveTrial())return false;
   rainlinetrial::StateTestAccess::lapseLease(state);e.setTrialMode();if(!e.trialActivation||e.trialStartButton.isVisible())return false;
   if(!rainlinetrial::StateTestAccess::accept(state,permit))return false;
-  e.openActivation();if(!e.activationPanel.isVisible()||!e.activationOverride)return false;e.trialButton.onClick();if(e.activationPanel.isVisible()||e.activationOverride)return false;
-  e.openActivation();rainlinetrial::StateTestAccess::lapseEnd(state);e.trialButton.onClick();if(!e.activationPanel.isVisible())return false;
+  e.openActivation();e.frameTick();if(!e.activationPanel.isVisible()||!e.activationOverride||!activationCloseShown(e))return false;e.activationCloseButton.onClick();e.frameTick();if(e.activationPanel.isVisible())return false;e.openActivation();e.trialButton.onClick();if(e.activationPanel.isVisible()||e.activationOverride)return false;
+  e.openActivation();rainlinetrial::StateTestAccess::lapseEnd(state);e.trialButton.onClick();e.frameTick();if(!e.activationPanel.isVisible()||activationCloseShown(e))return false;
   DuckLicenseTestAccess::activate(p);e.frameTick();if(e.activationPanel.isVisible())return false;
   rainlinetrial::StateTestAccess::clear(state);DuckLicenseTestAccess::activate(p,false);return true;
  }
@@ -145,6 +155,9 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  }
  if(!glSmoke){
   DuckLicenseTestAccess::activate(p,false);DuckUiTestAccess::tick(*e);check(DuckUiTestAccess::activationShown(*e),"activation overlay shown without license");
+  check(!DuckUiTestAccess::activationCloseShown(*e),"first activation cannot be dismissed");
+  check(DuckUiTestAccess::nativeBypassMask(*e),"bypass includes the top centre and preserves only logo/settings/power");
+  check(DuckUiTestAccess::rivetsFit(*e),"large dial top rivets fit component bounds");
   const auto backdrop=DuckUiTestAccess::activationBackdrop(*e);check(backdrop.isValid()&&DuckUiTestAccess::activationControlsFit(*e),"centered activation card and cached background");
   DuckUiTestAccess::tick(*e);check(backdrop==DuckUiTestAccess::activationBackdrop(*e),"idle activation reuses the blurred image");
   DuckUiTestAccess::invalidKey(*e);check(!p.isActivated()&&DuckUiTestAccess::activationShown(*e),"invalid key keeps overlay and audio locked");

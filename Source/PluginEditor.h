@@ -109,9 +109,9 @@ public:
         const auto t=look.tokens();const float scale=float(getWidth())/90.f;
         auto r=getLocalBounds().toFloat().reduced(.5f*scale);
         g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.glass);g.fillRoundedRectangle(r,8.f*scale);
-        g.setColour(t.out.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
+        g.setColour(t.neutral.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
         g.drawLine(50.f*scale,r.getY(),50.f*scale,r.getBottom(),.7f*scale);
-        g.setColour(t.out);g.setFont(pocketFont(9.f*scale));
+        g.setColour(t.neutral);g.setFont(pocketFont(9.f*scale));
         g.drawText(db?"OUTPUT":"MIX",juce::Rectangle<float>{2.f*scale,0,46.f*scale,float(getHeight())},juce::Justification::centred);
         g.drawText(displayedValue(),juce::Rectangle<float>{51.f*scale,0,38.f*scale,float(getHeight())},juce::Justification::centred);
     }
@@ -165,9 +165,17 @@ private:
             g.setColour(juce::Colours::black.withAlpha(.38f));g.fillAll();
             auto r=card.toFloat();
             for(int i=3;i>0;--i){g.setColour(juce::Colours::black.withAlpha(.07f));g.fillRoundedRectangle(r.expanded(float(i*4)*uiScale).translated(0,float(i*2)*uiScale),(12.f+float(i*2))*uiScale);}
-            g.setColour(palette.chassis.brighter(.08f));g.fillRoundedRectangle(r,12*uiScale);
-            g.setColour(dragging?palette.out:palette.border.withAlpha(.8f));g.drawRoundedRectangle(r.reduced(.5f),12*uiScale,dragging?1.5f:1.f);
-            g.setColour(palette.ink.withAlpha(.06f));g.drawHorizontalLine(card.getY()+1,float(card.getX()+12),float(card.getRight()-12));
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff262b34),r.getCentreX(),r.getY(),
+                juce::Colour(0xff16181c),r.getCentreX(),r.getBottom(),false));
+            g.fillRoundedRectangle(r,7*uiScale);
+            g.setColour(dragging?palette.out:palette.neutral.withAlpha(.12f));
+            g.drawRoundedRectangle(r.reduced(.5f*uiScale),7*uiScale,(dragging?1.5f:.7f)*uiScale);
+            const auto tabs=juce::Rectangle<float>(r.getX()+10*uiScale,r.getY()+43*uiScale,305*uiScale,27*uiScale);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff1d1e21),0.f,tabs.getY(),
+                juce::Colour(0xff0e1010),0.f,tabs.getY()+3.4f*uiScale,false));
+            g.fillRoundedRectangle(tabs,7*uiScale);
+            g.setColour(palette.neutral.withAlpha(.13f));g.drawRoundedRectangle(tabs,7*uiScale,.6f*uiScale);
+            for(float x:{111.5f,213.5f})g.drawVerticalLine(juce::roundToInt(r.getX()+x*uiScale),tabs.getY()+7*uiScale,tabs.getBottom()-7*uiScale);
         }
     } activationPanel;
     juce::Label activationTitle,activationMessage,activationStatus;
@@ -256,6 +264,7 @@ private:
 #endif
     void setHistoryWindow(double seconds);
     void captureBlurSnapshot();
+    juce::RectangleList<int> bypassBlurRegions() const;
     void setFrozen(bool frozen);
     void invalidateChrome();
     void paintChrome(juce::Graphics&);
