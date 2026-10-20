@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "defaults_fixture.h"
 #include <iostream>
 struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p){p.license->active.store(true);}};
 #include <cstdlib>
@@ -10,7 +11,7 @@ struct LatencyListener:juce::AudioProcessorListener {
  void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {}
  void audioProcessorChanged(juce::AudioProcessor*,const ChangeDetails& details) override {if(details.latencyChanged)++changes;}
 };
-int main(){juce::ScopedJuceInitialiser_GUI init;
+int main(){juce::ScopedJuceInitialiser_GUI init;ScopedDefaultSettings startupDefaults;
  auto processorStorage=std::make_unique<DuckPocketAudioProcessor>();auto& p=*processorStorage;DuckLicenseTestAccess::activate(p);auto fresh=std::make_unique<DuckPocketAudioProcessor>();juce::MidiBuffer midi;
  for(double invalid:{0.,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()}){p.setRateAndBufferSizeDetails(invalid,64);p.prepareToPlay(invalid,64);check(p.getLatencySamples()==pocket::Engine::latencyForRate(invalid,10.f),"invalid host rate safe");}
 
@@ -36,13 +37,13 @@ int main(){juce::ScopedJuceInitialiser_GUI init;
  check(restored.parameters.getRawParameterValue("scNormalize")->load()==0,"loading old state clears previously enabled normalization");
  set(p,"scNormalize",0);
  // Per-instance latency choice, immediate host notification, old automation mapping.
- auto variable=std::make_unique<DuckPocketAudioProcessor>();auto other=std::make_unique<DuckPocketAudioProcessor>();
+ auto variable=std::make_unique<DuckPocketAudioProcessor>();auto other=std::make_unique<DuckPocketAudioProcessor>();const int otherLookahead=other->getLookaheadMs();
  variable->setRateAndBufferSizeDetails(48000,64);variable->prepareToPlay(48000,64);
  LatencyListener listener;variable->addListener(&listener);
  set(*variable,"attackMs",5.f);variable->selectLookahead(3);
  check(variable->getLatencySamples()==1200&&listener.changes>0,"Lookahead immediately notifies the host of 25 ms latency");
  check(variable->parameters.getRawParameterValue("attackMs")->load()==5.f,"increasing Lookahead preserves Attack milliseconds");
- check(other->getLookaheadMs()==10,"Lookahead is not a global preference");
+ check(other->getLookaheadMs()==otherLookahead,"changing startup defaults leaves existing instances unchanged");
  variable->getStateInformation(state);other->setStateInformation(state.getData(),int(state.getSize()));
  check(other->getLookaheadMs()==25&&other->parameters.getRawParameterValue("attackMs")->load()==5.f,"Lookahead and Attack roundtrip per instance");
  variable->selectLookahead(0);check(variable->getLatencySamples()==48&&variable->parameters.getRawParameterValue("attackMs")->load()==1.f,"1 ms low-latency option clamps Attack");
@@ -68,6 +69,25 @@ int main(){juce::ScopedJuceInitialiser_GUI init;
   const int originalLatency=quack->getLatencySamples();quack->playDuck();quack->playDuck();float peak=0;double energy=0;
   for(int block=0;block<int(sr/127)+2;++block){audio.clear();quack->processBlockBypassed(audio,midi);for(int i=0;i<127;++i){float v=audio.getSample(0,i);check(std::isfinite(v),"duck samples finite");energy+=double(v)*v;peak=juce::jmax(peak,std::abs(v));if(channels==2)check(v==audio.getSample(1,i),"duck centered stereo");}}
   check(energy>1&&peak>0&&peak<1,"duck audible without amplification or stacked triggers");check(audio.getMagnitude(0,127)==0,"duck finishes without a tail");check(quack->getLatencySamples()==originalLatency,"duck does not change host latency");
+ }
+ // Explicit menu choices seed new instances; saved sessions and existing
+ // instances keep their own values. Restoration must not rewrite defaults.
+ {
+  auto source=std::make_unique<DuckPocketAudioProcessor>();
+  source->selectLookahead(2);source->selectDurationMode(true);
+  source->getStateInformation(state);
+  source->selectLookahead(3);source->selectDurationMode(false);
+  auto inherited=std::make_unique<DuckPocketAudioProcessor>();
+  check(inherited->getLookaheadMs()==25&&inherited->parameters.getRawParameterValue("relativeDuration")->load()==0,"new instance inherits selected startup defaults without an editor");
+  inherited->setStateInformation(state.getData(),int(state.getSize()));
+  check(inherited->getLookaheadMs()==10&&inherited->parameters.getRawParameterValue("relativeDuration")->load()==1,"project restoration overrides startup defaults");
+  auto afterRestore=std::make_unique<DuckPocketAudioProcessor>();
+  check(afterRestore->getLookaheadMs()==25&&afterRestore->parameters.getRawParameterValue("relativeDuration")->load()==0,"project load does not overwrite global defaults");
+  source->selectLookahead(0);auto lowLatency=std::make_unique<DuckPocketAudioProcessor>();
+  check(lowLatency->getLookaheadMs()==1&&lowLatency->parameters.getRawParameterValue("attackMs")->load()==1,"startup low latency clamps Attack safely");
+  check(afterRestore->getLookaheadMs()==25,"defaults never change an existing instance");
+  pocket::UserDefaults::setGraphWindow(.25);check(pocket::UserDefaults::graphWindow()==.25,"graph window persists independently of editor copies");
+  pocket::UserDefaults::setGraphWindow(999.);check(pocket::UserDefaults::graphWindow()==1.,"invalid graph window falls back safely");
  }
  std::atomic<bool> done{false};std::thread producer([&]{juce::AudioBuffer<float> samples(p.getTotalNumInputChannels(),64);samples.clear();for(int i=0;i<3000;++i){if(i==1500)p.reset();p.processBlock(samples,midi);}done.store(true,std::memory_order_release);});
  std::uint32_t previousGeneration=0;double previousTime=-1;int packets=0;

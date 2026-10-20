@@ -1,5 +1,9 @@
 # Designer artwork
 
-`Reference.svg` is the SVG supplied by the user for this project. Derived curved headings and logo preserve its vector paths. `DialLarge.png` and `DialSmall.png` are transparent 4× material layers, exported with Inkscape so SVG blur/inner-shadow filters retain their appearance; interactive rings, markers and readouts are excluded. Reproduce them with `python3 Tools/extract_designer_assets.py` (Inkscape required). These exported assets are committed, so a plugin build does not require Inkscape.
+Reference.svg and Background.svg are the supplied Frame 19 and Frame 20 artwork (800 × 826). Logo.svg is the supplied Group 42. The static Chrome.png includes the material, panel shadows, graph wells/grids, fixed headings and logo. Dynamic curves, values, handles and active rings are excluded. Button glyphs are exported separately from the same SVG.
 
-Inter Regular/Medium come from https://github.com/rsms/inter (`docs/font-files/Inter-Regular.woff2` and `Inter-Medium.woff2`), converted losslessly to TTF containers for JUCE. Their upstream OFL is in `Assets/Fonts/Inter-OFL.txt` and copied into delivered plugin bundles.
+DialLarge.png and DialSmall.png contain only designer bodies and rivets, without active arcs or readouts. All material and icon PNGs are transparent/opaque 4× exports. Their SVG sources retain the original gradients, masks and filter definitions. Rebuild with `python3 Tools/export_designer_assets.py` after installing `resvg-py`. Plugin builds use committed PNGs and do not require a rasterizer.
+
+The material is rasterized offline because JUCE Drawable does not implement the full SVG filter pipeline. The editor caches the background at its current physical size, including one reusable native texture on Direct2D. No dynamic graph blur or glow is introduced.
+
+Inter Regular/Medium remain embedded with Assets/Fonts/Inter-OFL.txt. Original archived heading SVGs are retained for history but are no longer embedded or drawn.

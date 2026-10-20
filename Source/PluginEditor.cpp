@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "UserDefaults.h"
 namespace {
 juce::ColourGradient traceFade(juce::Colour colour){return {colour.withMultipliedAlpha(.08f),50.f,0.f,colour,750.f,0.f,false};}
 juce::Font uiFont(float size){return pocketFont(size);}
@@ -24,22 +25,13 @@ juce::Path smoothPath(const std::vector<juce::Point<float>>& points){
 }
 }
 juce::Colour PocketLook::pick(juce::uint32 neon,juce::uint32 dark,juce::uint32 white) const {
-    if(theme==PocketTheme::Neon)return juce::Colour(neon);
-    if(theme==PocketTheme::SolidDark)return juce::Colour(dark);
-    if(theme==PocketTheme::SolidWhite)return juce::Colour(white);
-    // Amber: preserve the semantic brightness/alpha of the dark palette while
-    // moving it onto the warm brown/orange ramp from the reference UI.
-    const auto source=juce::Colour(dark?dark:neon);
-    const float b=source.getPerceivedBrightness();
-    const float sat=juce::jmap(b,0.f,1.f,.72f,.20f);
-    const float value=juce::jlimit(.025f,1.f,b*.93f+.018f);
-    return juce::Colour::fromHSV(.078f,sat,value,source.getFloatAlpha());
+    juce::ignoreUnused(neon,white);return juce::Colour(dark);
 }
 juce::Colour PocketLook::ink() const{return tokens().ink;}
 juce::Colour PocketLook::muted() const{return tokens().muted;}
-juce::Colour PocketLook::accent() const{return theme==PocketTheme::Amber?juce::Colour(0xffff7126):pick(0xff35d6dc,0xffe8e8e8,0xff2f74d0);}
-juce::Colour PocketLook::accent2() const{return theme==PocketTheme::Amber?juce::Colour(0xffffd164):(isNeon()?juce::Colour(0xff35d6dc):accent());}
-juce::Colour PocketLook::themedAccent(juce::uint32 neon) const {return isAmber()?(juce::Colour(neon).getHue()>.3f?juce::Colour(0xffffd164):juce::Colour(0xffff7126)):juce::Colour(neon);}
+juce::Colour PocketLook::accent() const{return tokens().out;}
+juce::Colour PocketLook::accent2() const{return tokens().out;}
+juce::Colour PocketLook::themedAccent(juce::uint32 colour) const {return juce::Colour(colour);}
 juce::Font PocketLook::getTextButtonFont(juce::TextButton&,int){return uiFont(15);}
 void PocketLook::drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour&,bool hover,bool down){
     if(bool(button.getProperties().getWithDefault("pocket.activationText",false))){
@@ -49,11 +41,11 @@ void PocketLook::drawButtonBackground(juce::Graphics& g,juce::Button& button,con
         g.setColour(selected?t.out.withAlpha(down?.24f:(hover?.20f:.14f)):(hover?t.raised.brighter(.06f):t.glass));g.fillRoundedRectangle(r,6*scale);
         g.setColour((selected?t.out:t.border).withAlpha(selected?.7f:.8f));g.drawRoundedRectangle(r,6*scale,1);return;
     }
-    if(button.getButtonText()=="expand")return;
-    const auto t=tokens();auto r=button.getLocalBounds().toFloat().reduced(1);
-    if(button.getButtonText()=="freeze"||button.getButtonText()=="listen")r=r.withSizeKeepingCentre(r.getWidth()*20.2746f/32.f,r.getHeight()*20.2746f/32.f);
-    g.setColour(hover?t.raised.brighter(.12f):t.raised);g.fillRoundedRectangle(r,2.5f);
-    g.setColour(down?t.ink:t.out.withAlpha(.75f));g.drawRoundedRectangle(r,2.5f,1.2f);
+    const auto name=button.getButtonText();if(name=="expand"||name=="settings"||name=="power")return;
+    const auto t=tokens();auto r=button.getLocalBounds().toFloat().reduced(3);
+    g.setColour((hover||down||button.getToggleState())?t.out.withAlpha(.15f):t.glass.withAlpha(.8f));g.fillEllipse(r);
+    g.setColour(t.out);g.drawEllipse(r,.8f);
+
 }
 void PocketLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool,bool){
     if(bool(b.getProperties().getWithDefault("pocket.activationText",false))){
@@ -61,7 +53,15 @@ void PocketLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool,bool)
         g.setColour((b.getToggleState()?tokens().out:ink()).withAlpha(b.isEnabled()?1.f:.45f));g.setFont(uiFont(12*scale));g.drawFittedText(b.getButtonText(),b.getLocalBounds().reduced(juce::roundToInt(6*scale)),juce::Justification::centred,1);return;
     }
     auto r=b.getLocalBounds().toFloat();auto name=b.getButtonText();
-    if(name=="freeze"||name=="listen")r=r.withSizeKeepingCentre(r.getWidth()*20.2746f/32.f,r.getHeight()*20.2746f/32.f);
+
+    if(name=="settings"||name=="power"||name=="freeze"||name=="listen"){
+        static const auto gear=juce::ImageFileFormat::loadFrom(BinaryData::IconSettings_png,BinaryData::IconSettings_pngSize);
+        static const auto power=juce::ImageFileFormat::loadFrom(BinaryData::IconBypass_png,BinaryData::IconBypass_pngSize);
+        static const auto freeze=juce::ImageFileFormat::loadFrom(BinaryData::IconFreeze_png,BinaryData::IconFreeze_pngSize);
+        static const auto listen=juce::ImageFileFormat::loadFrom(BinaryData::IconListen_png,BinaryData::IconListen_pngSize);
+        const auto& icon=name=="settings"?gear:(name=="power"?power:(name=="freeze"?freeze:listen));
+        g.setColour(tokens().neutral);g.drawImageWithin(icon,0,0,b.getWidth(),b.getHeight(),juce::RectanglePlacement::stretchToFit,b.getToggleState());return;
+    }
     const auto controlInk=isDark()?tokens().out:ink();
     auto c=r.getCentre();float s=juce::jmin(r.getWidth(),r.getHeight())/40;juce::Path p;
     if(name=="expand"){
@@ -115,38 +115,22 @@ void PocketLook::drawLinearSlider(juce::Graphics& g,int x,int y,int w,int h,floa
 }
 ModernDial::ModernDial(PocketLook& l,juce::String t,juce::String sub,juce::String u,juce::uint32 a,bool inf,bool infMin,bool compactDial,juce::String infLabel):look(l),title(t),subtitle(sub),unit(u),infinity(inf),compact(compactDial){juce::ignoreUnused(a,infMin,infLabel);setSliderStyle(juce::Slider::RotaryVerticalDrag);setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);setName(t);setWantsKeyboardFocus(true);}
 void ModernDial::paint(juce::Graphics& g){
-    const auto t=look.tokens();const float designWidth=compact?132.f:240.f,designHeight=compact?135.f:250.f;
+    const auto t=look.tokens();const float designWidth=compact?132.f:240.f,designHeight=compact?150.f:260.f;
     const float factor=float(getWidth())/designWidth;
     const float scale=g.getInternalContext().getPhysicalPixelScaleFactor();
     const int pw=juce::jmax(1,juce::roundToInt(getWidth()*scale)),ph=juce::jmax(1,juce::roundToInt(getHeight()*scale));
-    const juce::Point<float> centre=compact?juce::Point<float>{66.26f,75.40f}:juce::Point<float>{119.27f,135.27f};
-    const float radius=compact?49.68f:97.5f,faceRadius=compact?31.34f:60.f;
+    const juce::Point<float> centre=compact?juce::Point<float>{66.26f,75.40f}:juce::Point<float>{119.269f,114.265f};
+    const float radius=compact?51.236f:97.5f,faceRadius=compact?31.34f:60.f;
     if(!body.isValid()||body.getWidth()!=pw||body.getHeight()!=ph||bodyTheme!=look.theme||std::abs(bodyScale-scale)>.001f){
         body=juce::Image(juce::Image::ARGB,pw,ph,true,juce::SoftwareImageType());bodyTheme=look.theme;bodyScale=scale;
         ringValue=std::numeric_limits<double>::quiet_NaN();juce::Graphics bg(body);bg.addTransform(juce::AffineTransform::scale(scale*factor));
-        if(look.theme==PocketTheme::SolidDark){
-            static const auto large=juce::ImageFileFormat::loadFrom(BinaryData::DialLarge_png,BinaryData::DialLarge_pngSize);
-            static const auto small=juce::ImageFileFormat::loadFrom(BinaryData::DialSmall_png,BinaryData::DialSmall_pngSize);
-            bg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);bg.drawImage(compact?small:large,{0,0,designWidth,designHeight},juce::RectanglePlacement::stretchToFit);
-            // Cool, deeper material grade is cached with the SVG-derived body.
-            bg.setGradientFill(juce::ColourGradient(juce::Colour(0xff142837).withAlpha(.16f),centre.x-radius,centre.y-radius,juce::Colour(0xff020b13).withAlpha(.40f),centre.x+radius,centre.y+radius,false));
-            bg.fillEllipse(centre.x-radius,centre.y-radius,2*radius,2*radius);
-        }else{
-            auto rim=juce::Rectangle<float>(2*radius,2*radius).withCentre(centre);
-            bg.setGradientFill(juce::ColourGradient(t.raised.brighter(.2f),centre.x-radius,centre.y-radius,t.glass.darker(.15f),centre.x+radius,centre.y+radius,false));bg.fillEllipse(rim);
-            bg.setColour(t.glass.darker(.5f));bg.drawEllipse(rim,compact?5.f:6.f);
-            auto face=juce::Rectangle<float>(2*faceRadius,2*faceRadius).withCentre(centre);
-            bg.setGradientFill(juce::ColourGradient(t.glass,centre.x-faceRadius,centre.y-faceRadius,t.raised,centre.x+faceRadius,centre.y+faceRadius,false));bg.fillEllipse(face);
-            bg.setColour(t.border);bg.drawEllipse(face,1.5f);
-        }
-        const char* data=title=="Influence"?BinaryData::TitleInfluence_svg:(title=="Duration"?BinaryData::TitleDuration_svg:(title=="Output"?BinaryData::TitleOutput_svg:BinaryData::TitleMS_svg));
-        const int length=title=="Influence"?BinaryData::TitleInfluence_svgSize:(title=="Duration"?BinaryData::TitleDuration_svgSize:(title=="Output"?BinaryData::TitleOutput_svgSize:BinaryData::TitleMS_svgSize));
-        heading=title=="Attack"?nullptr:juce::Drawable::createFromImageData(data,size_t(length));
-        if(title=="Attack"){
-            juce::GlyphArrangement glyphs;glyphs.addLineOfText(pocketFont(14.f),title,0,0);const float width=glyphs.getBoundingBox(0,-1,true).getWidth(),r=radius+11.f;
-            bg.setColour(t.ink);for(int i=0;i<glyphs.getNumGlyphs();++i){const auto& glyph=glyphs.getGlyph(i);juce::Path path;glyph.createPath(path);const float x=glyph.getBounds().getCentreX(),angle=(x-width*.5f)/r;bg.fillPath(path,juce::AffineTransform::translation(-x,0).rotated(angle).translated(centre.x+std::sin(angle)*r,centre.y-std::cos(angle)*r));}
-        }
-        if(heading){heading->replaceColour(juce::Colour(0xffced6e2),t.ink);heading->draw(bg,1.f);}
+        static const auto large=juce::ImageFileFormat::loadFrom(BinaryData::DialLarge_png,BinaryData::DialLarge_pngSize);
+        static const auto small=juce::ImageFileFormat::loadFrom(BinaryData::DialSmall_png,BinaryData::DialSmall_pngSize);
+        bg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        bg.drawImage(compact?small:large,{0,0,designWidth,designHeight},juce::RectanglePlacement::stretchToFit);
+        bg.setColour(t.ink);bg.setFont(pocketFont(compact?12.f:16.f));
+        bg.drawText(title.toUpperCase(),juce::Rectangle<float>{0,compact?132.f:229.f,designWidth,compact?18.f:26.f},juce::Justification::centred);
+
     }
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);g.drawImageTransformed(body,juce::AffineTransform::scale(1.f/bodyScale));
     // Cache the blurred ring independently; audio-driven metering never rebuilds it.
@@ -154,16 +138,16 @@ void ModernDial::paint(juce::Graphics& g){
     if(!ringImage.isValid()||ringValue!=double(proportion)||ringImage.getWidth()!=pw||ringImage.getHeight()!=ph){
         ringValue=double(proportion);ringImage=juce::Image(juce::Image::ARGB,pw,ph,true,juce::SoftwareImageType());juce::Graphics rg(ringImage);rg.addTransform(juce::AffineTransform::scale(scale*factor));
         const float start=juce::MathConstants<float>::pi,end=start+juce::MathConstants<float>::twoPi*proportion;
-        const auto colour=look.theme==PocketTheme::SolidDark?juce::Colour(0xfff5f8ff):(title=="Influence"||title=="Output"?t.out:t.neutral);
+        const auto colour=t.neutral;
         juce::Path arc;
         if(proportion>=.99999f)arc.addEllipse(centre.x-radius,centre.y-radius,2*radius,2*radius);
         else if(proportion>0)arc.addCentredArc(centre.x,centre.y,radius,radius,0,start,end,true);
         // Rasterised once per value/size/theme, no idle glow animation.
         if(!arc.isEmpty()){
-            juce::Path outline;juce::PathStrokeType(compact?4.2f:4.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded).createStrokedPath(outline,arc);
-            juce::DropShadow(colour.withAlpha(.5f),14,{0,0}).drawForPath(rg,outline);
-            juce::DropShadow(colour.withAlpha(.9f),5,{0,0}).drawForPath(rg,outline);
-            stroke(rg,arc,colour,compact?4.2f:4.6f);
+            juce::Path outline;juce::PathStrokeType(compact?2.7f:3.5f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded).createStrokedPath(outline,arc);
+            juce::DropShadow(colour.withAlpha(.4f),8,{0,0}).drawForPath(rg,outline);
+            juce::DropShadow(colour.withAlpha(.75f),3,{0,0}).drawForPath(rg,outline);
+            stroke(rg,arc,colour,compact?2.7f:3.5f);
         }
         const float inner=faceRadius+8.f,outer=inner+(compact?9.f:16.f);
         rg.setColour(t.ink.withAlpha(.75f));rg.drawLine(centre.x+inner*std::sin(end),centre.y-inner*std::cos(end),centre.x+outer*std::sin(end),centre.y-outer*std::cos(end),1.2f);
@@ -180,9 +164,8 @@ void ModernDial::paint(juce::Graphics& g){
 
 DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioProcessor& p):AudioProcessorEditor(&p),audioProcessor(p){
     juce::PropertiesFile::Options o;o.applicationName="DuckPocket";o.filenameSuffix="settings";o.folderName="RainlineMusic";o.osxLibrarySubFolder="Application Support";preferences=std::make_unique<juce::PropertiesFile>(o);
-    // Solid Dark is the default theme; a stored preference still wins.
-    auto saved=preferences->getValue("duckPocket.ui.theme",preferences->getValue("phasePocket.ui.theme","solidDark"));setTheme(saved=="neon"?PocketTheme::Neon:(saved=="amber"?PocketTheme::Amber:PocketTheme::SolidDark),false);
-    gainWindow=preferences->getDoubleValue("duckPocket.ui.graphWindow",preferences->getDoubleValue("duckPocket.ui.gainWindow",preferences->getDoubleValue("phasePocket.ui.gainWindow",1.)));scopeWindow=gainWindow;
+    setTheme(PocketTheme::SolidDark,false);
+    gainWindow=pocket::UserDefaults::graphWindow(preferences->getDoubleValue("duckPocket.ui.graphWindow",1.));scopeWindow=gainWindow;
     setLookAndFeel(&look);setOpaque(true);setResizable(true,true);
     for(auto* c:std::initializer_list<juce::Component*>{&influence,&duration,&attack,&outputGain,&sidechainRange,&processingRange,&midSide,&settingsButton,&bypassButton,&freezeButton,&expandButton,&listenButton})addAndMakeVisible(c);
     influenceAttach=std::make_unique<SliderAttachment>(p.parameters,"amount",influence);durationIsRelative=p.parameters.getRawParameterValue("relativeDuration")->load()>.5f;duration.setDurationMode(durationIsRelative);durationAttach=std::make_unique<SliderAttachment>(p.parameters,durationIsRelative?"durationPercent":"duration",duration);duration.setDoubleClickReturnValue(true,durationIsRelative?100:2000);outputAttach=std::make_unique<SliderAttachment>(p.parameters,"outputGain",outputGain);outputGain.setDoubleClickReturnValue(true,0);mixAttach=std::make_unique<SliderAttachment>(p.parameters,"mix",mix);attack.setDoubleClickReturnValue(true,5);attack.onDragStart=[this]{audioProcessor.parameters.getParameter("legacyAttack")->setValueNotifyingHost(0);attackGesture=true;if(attackAttach)attackAttach->beginGesture();};attack.onDragEnd=[this]{if(attackAttach)attackAttach->endGesture();attackGesture=false;};attack.onValueChange=[this]{if(updatingAttack||!attackAttach)return;audioProcessor.parameters.getParameter("legacyAttack")->setValueNotifyingHost(0);if(attackGesture)attackAttach->setValueAsPartOfGesture(float(attack.getValue()));else attackAttach->setValueAsCompleteGesture(float(attack.getValue()));};syncAttackRange();influence.setDoubleClickReturnValue(true,100);midSide.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);midSide.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);midSide.setDoubleClickReturnValue(true,0);msAttach=std::make_unique<SliderAttachment>(p.parameters,"msBalance",midSide);midSide.onValueChange=[this]{midSide.repaint();};
@@ -193,9 +176,9 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
     freezeButton.onClick=[this]{setFrozen(freezeButton.getToggleState());};
     auto setupRange=[](juce::Slider& s){s.setSliderStyle(juce::Slider::TwoValueHorizontal);s.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);s.setRange(20,20000,0.);};setupRange(sidechainRange);setupRange(processingRange);sidechainRange.setName("key");processingRange.setName("out");midSide.setName("neutral");
     lowAttach=std::make_unique<juce::ParameterAttachment>(*p.parameters.getParameter("scLow"),[this](float){syncRange();});highAttach=std::make_unique<juce::ParameterAttachment>(*p.parameters.getParameter("scHigh"),[this](float){syncRange();});lowAttach->sendInitialUpdate();highAttach->sendInitialUpdate();
-    sidechainRange.onDragStart=[this]{rangeGesture=true;lowAttach->beginGesture();highAttach->beginGesture();};sidechainRange.onValueChange=[this]{float a=float(sidechainRange.getMinValue()),b=float(sidechainRange.getMaxValue());repaint(scaled(48,792,704,48));if(rangeGesture){lowAttach->setValueAsPartOfGesture(a);highAttach->setValueAsPartOfGesture(b);}else{lowAttach->setValueAsCompleteGesture(a);highAttach->setValueAsCompleteGesture(b);}};sidechainRange.onDragEnd=[this]{lowAttach->endGesture();highAttach->endGesture();rangeGesture=false;syncRange();};sidechainRange.onResetMin=[this]{lowAttach->setValueAsCompleteGesture(20);syncRange();};sidechainRange.onResetMax=[this]{highAttach->setValueAsCompleteGesture(20000);syncRange();};
+    sidechainRange.onDragStart=[this]{rangeGesture=true;lowAttach->beginGesture();highAttach->beginGesture();};sidechainRange.onValueChange=[this]{float a=float(sidechainRange.getMinValue()),b=float(sidechainRange.getMaxValue());repaint(scaled(0,717,800,47));if(rangeGesture){lowAttach->setValueAsPartOfGesture(a);highAttach->setValueAsPartOfGesture(b);}else{lowAttach->setValueAsCompleteGesture(a);highAttach->setValueAsCompleteGesture(b);}};sidechainRange.onDragEnd=[this]{lowAttach->endGesture();highAttach->endGesture();rangeGesture=false;syncRange();};sidechainRange.onResetMin=[this]{lowAttach->setValueAsCompleteGesture(20);syncRange();};sidechainRange.onResetMax=[this]{highAttach->setValueAsCompleteGesture(20000);syncRange();};
     processLowAttach=std::make_unique<juce::ParameterAttachment>(*p.parameters.getParameter("processLow"),[this](float){syncProcessingRange();});processHighAttach=std::make_unique<juce::ParameterAttachment>(*p.parameters.getParameter("processHigh"),[this](float){syncProcessingRange();});processLowAttach->sendInitialUpdate();processHighAttach->sendInitialUpdate();
-    processingRange.onDragStart=[this]{processRangeGesture=true;processLowAttach->beginGesture();processHighAttach->beginGesture();};processingRange.onValueChange=[this]{float a=float(processingRange.getMinValue()),b=float(processingRange.getMaxValue());repaint(scaled(48,839,704,48));if(processRangeGesture){processLowAttach->setValueAsPartOfGesture(a);processHighAttach->setValueAsPartOfGesture(b);}else{processLowAttach->setValueAsCompleteGesture(a);processHighAttach->setValueAsCompleteGesture(b);}};processingRange.onDragEnd=[this]{processLowAttach->endGesture();processHighAttach->endGesture();processRangeGesture=false;syncProcessingRange();};processingRange.onResetMin=[this]{processLowAttach->setValueAsCompleteGesture(20);syncProcessingRange();};processingRange.onResetMax=[this]{processHighAttach->setValueAsCompleteGesture(20000);syncProcessingRange();};
+    processingRange.onDragStart=[this]{processRangeGesture=true;processLowAttach->beginGesture();processHighAttach->beginGesture();};processingRange.onValueChange=[this]{float a=float(processingRange.getMinValue()),b=float(processingRange.getMaxValue());repaint(scaled(0,764,800,47));if(processRangeGesture){processLowAttach->setValueAsPartOfGesture(a);processHighAttach->setValueAsPartOfGesture(b);}else{processLowAttach->setValueAsCompleteGesture(a);processHighAttach->setValueAsCompleteGesture(b);}};processingRange.onDragEnd=[this]{processLowAttach->endGesture();processHighAttach->endGesture();processRangeGesture=false;syncProcessingRange();};processingRange.onResetMin=[this]{processLowAttach->setValueAsCompleteGesture(20);syncProcessingRange();};processingRange.onResetMax=[this]{processHighAttach->setValueAsCompleteGesture(20000);syncProcessingRange();};
 
     filtersExpanded=preferences->getBoolValue("duckPocket.ui.filtersExpanded.v2",false);
     expandButton.setClickingTogglesState(true);expandButton.setToggleState(filtersExpanded,juce::dontSendNotification);expandButton.onClick=[this]{setFiltersExpanded(expandButton.getToggleState());};
@@ -241,6 +224,12 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
         });
     };
     setActivationMode(false);
+    addChildComponent(updatePanel);
+    updateView=audioProcessor.updateService().addEditor();
+    updatePanel.onChoice=[this](pocket::updates::Action choice){
+        audioProcessor.updateService().choose(updateView,choice);
+        if(choice==pocket::updates::Action::download)juce::URL(pocket::updates::accountUrl).launchInDefaultBrowser();
+    };
     activationPanel.setVisible(!audioProcessor.isActivated());resized();
     ready=true;p.editorWidth.store(width);PocketTrace discard;while(p.popTrace(discard)){}p.editorOpen.store(true);frameTick();
     // VBlank-driven rendering: long windows have a 30 fps budget; short
@@ -253,7 +242,7 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
         frameTick();
     });
 }
-DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){licenseChooser.reset();vblank.reset();
+DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){audioProcessor.updateService().closeEditor(updateView);updatePanel.onChoice=nullptr;licenseChooser.reset();vblank.reset();
 #if DUCK_ENABLE_OPENGL
     if(glowRenderer){glowRenderer->stop();}
     glowRenderer.reset();
@@ -293,7 +282,7 @@ void DuckPocketAudioProcessorEditor::importLicense(const juce::File& file){
 }
 void DuckPocketAudioProcessorEditor::saveSize(){if(!ready||!preferences)return;audioProcessor.editorWidth.store(getWidth());preferences->setValue("duckPocket.ui.compactWidth",getWidth());preferences->saveIfNeeded();resizeStamp=0;}
 void DuckPocketAudioProcessorEditor::invalidateChrome(){chromeValid=false;activationBackdropDirty=true;repaint();}
-void DuckPocketAudioProcessorEditor::setTheme(PocketTheme t,bool persist){if(t==PocketTheme::SolidWhite)t=PocketTheme::SolidDark;look.theme=t;if(persist&&preferences){preferences->setValue("duckPocket.ui.theme",t==PocketTheme::Neon?"neon":(t==PocketTheme::Amber?"amber":(t==PocketTheme::SolidDark?"solidDark":"solidDark")));preferences->saveIfNeeded();}chromeValid=false;for(auto& layer:softwarePlots)layer.reset();
+void DuckPocketAudioProcessorEditor::setTheme(PocketTheme t,bool persist){juce::ignoreUnused(t,persist);look.theme=PocketTheme::SolidDark;chromeValid=false;for(auto& layer:softwarePlots)layer.reset();
     const auto tokens=look.tokens();
     traceFades={traceFade(tokens.out.withAlpha(.43f)),traceFade(tokens.out.brighter(.35f)),
                 traceFade(tokens.out.brighter(.18f).withAlpha(.65f)),traceFade(tokens.out.brighter(.35f)),
@@ -303,7 +292,7 @@ void DuckPocketAudioProcessorEditor::setTheme(PocketTheme t,bool persist){if(t==
 #endif
     updateActivationColours();activationBackdropDirty=true;
     repaint();for(auto* c:getChildren())c->repaint();if(bypassMix>0)juce::MessageManager::callAsync([safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this)]{if(safe)safe->captureBlurSnapshot();});}
-void DuckPocketAudioProcessorEditor::setHistoryWindow(double seconds){gainWindow=scopeWindow=seconds;preferences->setValue("duckPocket.ui.graphWindow",seconds);preferences->saveIfNeeded();invalidateChrome();}
+void DuckPocketAudioProcessorEditor::setHistoryWindow(double seconds){gainWindow=scopeWindow=seconds;pocket::UserDefaults::setGraphWindow(seconds);invalidateChrome();}
 // A single snowflake button freezes and resumes both graphs together.
 void DuckPocketAudioProcessorEditor::setFrozen(bool frozen){
     triggerStamp=-1;gainFrozen=scopeFrozen=frozen;frozenGain.clear();frozenSummary.clear();
@@ -323,7 +312,8 @@ void DuckPocketAudioProcessorEditor::setFrozen(bool frozen){
     freezeButton.setToggleState(frozen,juce::dontSendNotification);freezeButton.repaint();
     repaint(gainArea);repaint(scopeArea);
 }
-void DuckPocketAudioProcessorEditor::showSettingsMenu(){juce::PopupMenu root,window,theme;if(audioProcessor.hasActiveTrial()){root.addItem(9900,"Activate");root.addSeparator();}for(size_t i=0;i<windows.size();++i)window.addItem(int(i)+1,timeLabel(windows[i]),true,std::abs(gainWindow-windows[i])<1e-6);theme.addItem(201,"Neon",true,look.theme==PocketTheme::Neon);theme.addItem(204,"Amber",true,look.theme==PocketTheme::Amber);theme.addItem(202,"Solid Dark",true,look.theme==PocketTheme::SolidDark);root.addSubMenu("Graph window",window);root.addSeparator();root.addSubMenu("Theme",theme);
+void DuckPocketAudioProcessorEditor::showSettingsMenu(){juce::PopupMenu root,window;if(audioProcessor.hasActiveTrial()){root.addItem(9900,"Activate");root.addSeparator();}for(size_t i=0;i<windows.size();++i)window.addItem(int(i)+1,timeLabel(windows[i]),true,std::abs(gainWindow-windows[i])<1e-6);root.addSubMenu("Graph window",window);
+
 #if JUCE_WINDOWS
 juce::StringArray rendererNames;
 if(auto* peer=getPeer()){
@@ -339,14 +329,14 @@ juce::StringArray rendererNames;
 #if DUCK_ENABLE_OPENGL && ! JUCE_WINDOWS
 root.addSeparator();root.addItem(401,"OpenGL (experimental)",true,glowRenderer!=nullptr);
 #endif
-juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);root.addItem(302,"Sidechain normalization",true,audioProcessor.parameters.getRawParameterValue("scNormalize")->load()>.5f);auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;if(id==9900){safe->openActivation();return;}
+juce::PopupMenu latency;const int horizons[]{1,5,10,25};for(int i=0;i<4;++i)latency.addItem(600+i,juce::String(horizons[i])+" ms"+(i==0?" (low latency)":""),true,audioProcessor.getLookaheadMs()==horizons[i]);root.addSeparator();root.addSubMenu("Lookahead",latency);root.addSeparator();root.addItem(301,"Percentage Duration",true,durationIsRelative);root.addItem(302,"Sidechain normalization",true,audioProcessor.parameters.getRawParameterValue("scNormalize")->load()>.5f);root.addSeparator();root.addItem(juce::PopupMenu::Item(juce::String("Duck Pocket ")+JucePlugin_VersionString).setEnabled(false).setColour(look.muted()));auto safe=juce::Component::SafePointer<DuckPocketAudioProcessorEditor>(this);root.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(settingsButton),[safe,rendererNames](int id){if(!safe||id==0)return;if(id==9900){safe->openActivation();return;}
 #if JUCE_WINDOWS
 if(id>=500&&id<500+rendererNames.size()){safe->setWindowsRenderer(rendererNames[id-500],true);return;}
 #endif
 #if DUCK_ENABLE_OPENGL && ! JUCE_WINDOWS
 if(id==401){safe->setOpenGL(safe->glowRenderer==nullptr);return;}
 #endif
-if(id==302){auto* prm=safe->audioProcessor.parameters.getParameter("scNormalize");prm->beginChangeGesture();prm->setValueNotifyingHost(prm->getValue()>.5f?0.f:1.f);prm->endChangeGesture();return;}if(id>=600&&id<=603){safe->audioProcessor.selectLookahead(id-600);safe->syncAttackRange();return;}if(id>=1&&id<=6)safe->setHistoryWindow(windows[size_t(id-1)]);else if(id==301){auto* prm=safe->audioProcessor.parameters.getParameter("relativeDuration");prm->beginChangeGesture();prm->setValueNotifyingHost(safe->durationIsRelative?0.f:1.f);prm->endChangeGesture();safe->syncDurationMode();}else if(id==201)safe->setTheme(PocketTheme::Neon);else if(id==204)safe->setTheme(PocketTheme::Amber);else if(id==202)safe->setTheme(PocketTheme::SolidDark);});}
+if(id==302){auto* prm=safe->audioProcessor.parameters.getParameter("scNormalize");prm->beginChangeGesture();prm->setValueNotifyingHost(prm->getValue()>.5f?0.f:1.f);prm->endChangeGesture();return;}if(id>=600&&id<=603){safe->audioProcessor.selectLookahead(id-600);safe->syncAttackRange();return;}if(id>=1&&id<=6)safe->setHistoryWindow(windows[size_t(id-1)]);else if(id==301){safe->audioProcessor.selectDurationMode(!safe->durationIsRelative);safe->syncDurationMode();}});}
 void DuckPocketAudioProcessorEditor::syncDurationMode(){
     const bool relative=audioProcessor.parameters.getRawParameterValue("relativeDuration")->load()>.5f;
     if(relative==durationIsRelative)return;
@@ -380,21 +370,21 @@ void DuckPocketAudioProcessorEditor::syncAttackRange(){
 // separate listener that can run *after* this attachment callback, so when a host
 // changes both ends at once (factory default, preset load) one end was stale.
 static float paramValue(juce::AudioProcessorValueTreeState& apvts,const char* id){auto* prm=apvts.getParameter(id);return prm->convertFrom0to1(prm->getValue());}
-void DuckPocketAudioProcessorEditor::syncRange(){if(rangeGesture)return;float a=paramValue(audioProcessor.parameters,"scLow"),b=paramValue(audioProcessor.parameters,"scHigh");sidechainRange.setMinAndMaxValues(juce::jmin(a,b),juce::jmax(a,b),juce::dontSendNotification);repaint(scaled(48,792,704,48));}
-void DuckPocketAudioProcessorEditor::syncProcessingRange(){if(processRangeGesture)return;float a=paramValue(audioProcessor.parameters,"processLow"),b=paramValue(audioProcessor.parameters,"processHigh");processingRange.setMinAndMaxValues(juce::jmin(a,b),juce::jmax(a,b),juce::dontSendNotification);repaint(scaled(48,839,704,48));}
+void DuckPocketAudioProcessorEditor::syncRange(){if(rangeGesture)return;float a=paramValue(audioProcessor.parameters,"scLow"),b=paramValue(audioProcessor.parameters,"scHigh");sidechainRange.setMinAndMaxValues(juce::jmin(a,b),juce::jmax(a,b),juce::dontSendNotification);repaint(scaled(0,717,800,47));}
+void DuckPocketAudioProcessorEditor::syncProcessingRange(){if(processRangeGesture)return;float a=paramValue(audioProcessor.parameters,"processLow"),b=paramValue(audioProcessor.parameters,"processHigh");processingRange.setMinAndMaxValues(juce::jmin(a,b),juce::jmax(a,b),juce::dontSendNotification);repaint(scaled(0,764,800,47));}
 juce::Rectangle<int> DuckPocketAudioProcessorEditor::scaled(float x,float y,float w,float h) const {float s=float(getWidth())/800;return{juce::roundToInt(x*s),juce::roundToInt(y*s),juce::roundToInt(w*s),juce::roundToInt(h*s)};}
 void DuckPocketAudioProcessorEditor::mouseDoubleClick(const juce::MouseEvent& event){
     if(scaled(11,5,112,43).contains(event.getPosition()))audioProcessor.playDuck();
 }
 void DuckPocketAudioProcessorEditor::resized(){
-    // Visual freeze bounds: (1830,1693,48,48) mapped from the 1894px reference.
-    // A larger transparent hit box preserves clickability at compact sizes.
-    freezeButton.setBounds(scaled(766.98f,709.10f,32,32));settingsButton.setBounds(scaled(716,12,31,31));bypassButton.setBounds(scaled(755,12,31,31));
-    influence.setBounds(scaled(60,98.71f,240,250));duration.setBounds(scaled(503,98.71f,240,250));
-    attack.setBounds(scaled(334,88.70f,132,135));mix.setBounds(0,0,0,0);outputGain.setBounds(scaled(645,16.65f,63,21.7f));midSide.setBounds(scaled(334,227.70f,132,135));
-    expandButton.setBounds(scaled(320,753,160,36));
-    listenButton.setVisible(filtersExpanded);listenButton.setBounds(scaled(477,789,32,32));
+    freezeButton.setBounds(scaled(327,322,22,22));listenButton.setBounds(scaled(351,322,22,22));
+    settingsButton.setBounds(scaled(715,7,32,32));bypassButton.setBounds(scaled(754,7,32,32));
+    influence.setBounds(scaled(60,48,240,260));duration.setBounds(scaled(503,48,240,260));
+    attack.setBounds(scaled(334,3,132,150));midSide.setBounds(scaled(334,154,132,150));
+    mix.setBounds(0,0,0,0);outputGain.setBounds(scaled(378,325,90,16));
+    expandButton.setBounds(scaled(320,686,160,34));listenButton.setVisible(true);
     activationPanel.setBounds(getLocalBounds());
+    updatePanel.setBounds(getLocalBounds());
     const float baseHeight=trialActivation?(audioProcessor.trialStarted()?252.f:292.f):(offlineActivation?318.f:244.f);
     // Enlarge all content together. At the minimum editor size, fit the card
     // proportionally rather than clipping controls outside the host window.
@@ -424,9 +414,10 @@ void DuckPocketAudioProcessorEditor::resized(){
     updateActivationColours();
     activationBackdropDirty=true;
     activationPanel.toFront(false);
+    if(updatePanel.isVisible()&&!activationPanel.isVisible())updatePanel.toFront(false);
     sidechainRange.setVisible(filtersExpanded);processingRange.setVisible(filtersExpanded);
-    sidechainRange.setBounds(scaled(65,815,670,28));processingRange.setBounds(scaled(65,862,670,28));
-    blurArea=scaled(0,56,800,designHeight()-56).getIntersection(getLocalBounds());gainArea=scaled(32,396,752,160);scopeArea=scaled(32,583,752,160);
+    sidechainRange.setBounds(scaled(65,735,670,28));processingRange.setBounds(scaled(65,782,670,28));
+    blurArea=scaled(0,48,800,designHeight()-48).getIntersection(getLocalBounds());gainArea=scaled(32,339,752,160);scopeArea=scaled(32,526,752,160);
     blurredSnapshot={};if(ready){
         audioProcessor.editorWidth.store(getWidth());
         // Height-only folds need no cache debounce. Real width changes still
@@ -594,38 +585,17 @@ void DuckPocketAudioProcessorEditor::paintChrome(juce::Graphics& g){
     const bool resizing=resizeStamp>0&&juce::Time::getMillisecondCounterHiRes()-resizeStamp<100;
     if((!chromeValid||!chrome.isValid()||chrome.getWidth()!=w||chrome.getHeight()!=h||std::abs(chromeScale-physicalScale)>.001f)&&(!resizing||!chrome.isValid())){
         ++chromeBuildCount;chrome=juce::Image(juce::Image::ARGB,w,h,true,juce::SoftwareImageType());chromeScale=physicalScale;juce::Graphics cg(chrome);cg.addTransform(juce::AffineTransform::scale(physicalScale*float(getWidth())/800.f));const auto t=look.tokens();
-        cg.setGradientFill(juce::ColourGradient(t.chassis,400,240,t.chassis.darker(.2f),0,expandedDesignHeight,true));cg.fillRect(0.f,0.f,800.f,expandedDesignHeight);
-        text(cg,"output",{565,12,72,31},14,t.ink,juce::Justification::centredRight);
-        juce::Random noise(0xD0C);for(int i=0;i<6500;++i){cg.setColour((i%2?juce::Colours::white:juce::Colours::black).withAlpha(.012f));cg.fillRect(float(noise.nextInt(800)),float(noise.nextInt(int(expandedDesignHeight))),1.f,1.f);}
-        auto logo=juce::Drawable::createFromImageData(BinaryData::Logo_svg,BinaryData::Logo_svgSize);
-        if(logo){logo->replaceColour(juce::Colours::white,t.brand);logo->drawWithin(cg,{11.f,5.f,112.f,43.f},juce::RectanglePlacement::centred,1.f);}
-        for(float y:{53.f,390.f,556.f,581.f,744.f}){
-            cg.setColour(juce::Colours::black.withAlpha(.5f));cg.fillRect(0.f,y,800.f,3.f);
-            cg.setColour(t.ink.withAlpha(.05f));cg.drawLine(0,y+3,800,y+3,.7f);
+        juce::ignoreUnused(t);
+        static const auto designer=juce::ImageFileFormat::loadFrom(BinaryData::Chrome_png,BinaryData::Chrome_pngSize);
+        cg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        cg.drawImage(designer,{0,0,800.f,expandedDesignHeight},juce::RectanglePlacement::stretchToFit);
+        for(int i=0;i<2;++i){const float top=i?553.f:366.f,bottom=top+107.f;
+            const auto palette=look.tokens();const double window=i?scopeWindow:gainWindow;
+            text(cg,i?"+1":"100%",{755,top-6,44,16},10,palette.ink);
+            text(cg,i?"-1":"0%",{755,bottom-7,44,16},10,palette.ink);
+            text(cg,"-"+timeLabel(window),{50,bottom+2,120,16},9,palette.muted);
+            text(cg,"NOW",{670,bottom+2,80,16},9,palette.muted,juce::Justification::centredRight);
         }
-        auto frame=[&](juce::Rectangle<float> box,bool gain){
-            auto plot=juce::Rectangle<float>(box.getX()+18,box.getY()+27,box.getWidth()-52,box.getHeight()-53);
-            const auto recess=juce::Rectangle<float>{0,box.getY(),800,box.getHeight()};
-            const auto glass=t.glass.darker(.3f);
-            cg.setGradientFill(juce::ColourGradient(glass.brighter(.035f),0,recess.getY(),glass.darker(.18f),0,recess.getBottom(),false));cg.fillRect(recess);
-            // Cached inner bevel: the graph bed sits below the chassis.
-            cg.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(.7f),0,recess.getY(),juce::Colours::transparentBlack,0,recess.getY()+14,false));cg.fillRect(recess.withHeight(14));
-            cg.setColour(t.ink.withAlpha(.075f));cg.drawLine(0,recess.getBottom()-.5f,800,recess.getBottom()-.5f,.7f);
-            cg.setGradientFill(juce::ColourGradient(t.glass,plot.getX(),plot.getY(),glass,plot.getX(),plot.getBottom(),false));cg.fillRect(plot.expanded(8,0));
-            text(cg,gain?"GAIN HISTORY":"OSCILLOSCOPE",{box.getX()+18,box.getY()+4,240,22},13,t.ink);
-            if(gain)text(cg,"GAIN REDUCTION",{box.getRight()-220,box.getY()+4,188,22},11,t.muted,juce::Justification::centredRight);
-            else {text(cg,"OUT",{box.getRight()-86,box.getY()+4,35,22},11,t.out);text(cg,"KEY",{box.getRight()-48,box.getY()+4,35,22},11,t.key);}
-            const float top=plot.getY(),bottom=plot.getBottom(),midY=plot.getCentreY(),height=plot.getHeight(),left=plot.getX(),right=plot.getRight(),endS=height*.10f,ringS=height*.04f;
-            auto arc=[&](float cx,float bend){juce::Path path;path.startNewSubPath(cx,top);path.quadraticTo(cx+2*bend,midY,cx,bottom);stroke(cg,path,t.major,.8f);};
-            arc(left,-endS);arc(left,endS);arc(right,endS);arc(right,-endS);arc(left+plot.getWidth()*.25f,ringS);arc(left+plot.getWidth()*.75f,-ringS);
-            cg.setColour(t.major);cg.drawLine(plot.getCentreX(),top,plot.getCentreX(),bottom,.8f);cg.drawLine(left,top,right,top,.8f);cg.drawLine(left,bottom,right,bottom,.8f);
-            for(int i=1;i<4;++i){const float u=float(i)/4.f,y=top+u*height,offset=4*endS*u*(1-u);cg.setColour(t.major);cg.drawLine(left+offset,y,right-offset,y,.8f);}
-            cg.setGradientFill(juce::ColourGradient(t.glass.withAlpha(.22f),left,midY,t.glass.withAlpha(0.f),right,midY,false));cg.fillRect(plot);
-            text(cg,gain?"100%":"+1",{right+7,top-9,43,18},11,t.muted);
-            text(cg,gain?"0%":"-1",{right+7,bottom-9,43,18},11,t.muted);
-            const double window=gain?gainWindow:scopeWindow;text(cg,"-"+timeLabel(window),{left,box.getBottom()-24,140,20},11,t.muted);text(cg,"NOW",{right-80,box.getBottom()-24,80,20},11,t.muted,juce::Justification::centredRight);
-        };
-        frame({32,396,752,160},true);frame({32,583,752,160},false);
         chromeValid=true;
     }
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
@@ -634,13 +604,13 @@ void DuckPocketAudioProcessorEditor::paintChrome(juce::Graphics& g){
     if(glowRenderer&&glowRenderer->ready.load()&&glowRenderer->presented.load()&&!capturingBlur&&bypassMix<.5f){
         // Component painting overlays OpenGL. Transparent plot apertures expose
         // the GPU-rendered glass/grid/glow; crisp CPU cores remain above it.
-        g.excludeClipRegion(scaled(50,423,700,107));g.excludeClipRegion(scaled(50,610,700,107));
+        g.excludeClipRegion(scaled(50,366,700,107));g.excludeClipRegion(scaled(50,553,700,107));
     }
 #endif
     // Keep one expanded-height chrome cache. Folding clips the bottom; it never
     // stretches the graph bed or regenerates top materials at the same width/DPI.
     // Use the cached image's actual pixel aspect, avoiding an extra fractional
-    // Y scale on CoreGraphics when width*905/800 rounds to physical pixels.
+    // Y scale on CoreGraphics when width*826/800 rounds to physical pixels.
     g.fillAll(look.tokens().chassis);
     const juce::Image* background=&chrome;
 #if JUCE_WINDOWS
@@ -663,10 +633,11 @@ void DuckPocketAudioProcessorEditor::paintChrome(juce::Graphics& g){
 }
 
 void DuckPocketAudioProcessorEditor::paintDynamicLabels(juce::Graphics& g){
-    for(int i=0;i<2;++i){auto& range=i?processingRange:sidechainRange;const float y=i?839.f:792.f;
-        text(g,i?"Processing Range":"Sidechain Filter",{230,y,340,26},15,look.ink(),juce::Justification::centred);
-        text(g,hz(range.getMinValue()),{65,y,160,26},14,look.ink());
-        text(g,hz(range.getMaxValue()),{575,y,160,26},14,look.ink(),juce::Justification::centredRight);
+    for(int i=0;i<2;++i){auto& range=i?processingRange:sidechainRange;const float y=i?764.f:717.f;
+        text(g,i?"Processing Range":"Sidechain Filter",{240,y,320,22},12,look.ink(),juce::Justification::centred);
+        const float valueY=i?784.f:737.f;
+        text(g,hz(range.getMinValue()),{3,valueY,47,22},10,look.tokens().out,juce::Justification::centred);
+        text(g,hz(range.getMaxValue()),{746,valueY,51,22},10,look.tokens().out,juce::Justification::centred);
     }
 }
 
@@ -675,9 +646,9 @@ void DuckPocketAudioProcessorEditor::paint(juce::Graphics& g){
 
 #if DUCK_ENABLE_OPENGL
     if(glowRenderer&&glowRenderer->ready.load()&&!capturingBlur&&bypassMix<.5f){
-        if(g.clipRegionIntersects({50,423,700,107})||g.clipRegionIntersects({50,610,700,107})){
+        if(g.clipRegionIntersects({50,366,700,107})||g.clipRegionIntersects({50,553,700,107})){
         auto frame=std::make_shared<PocketGlowRenderer::Frame>();frame->width=getWidth();frame->height=getHeight();frame->chromeRevision=chromeBuildCount;frame->time=displayTime;frame->frozen=gainFrozen||scopeFrozen;frame->rasterScale=g.getInternalContext().getPhysicalPixelScaleFactor();
-        for(int i=0;i<2;++i){const float y=i?583.f:396.f;const juce::Rectangle<float> plot(50,y+27,700,107);auto& layer=frame->plots[size_t(i)];
+        for(int i=0;i<2;++i){const float y=i?526.f:339.f;const juce::Rectangle<float> plot(50,y+27,700,107);auto& layer=frame->plots[size_t(i)];
             if(!g.clipRegionIntersects(plot.toNearestInt())&&lastGpuFrame&&lastGpuFrame->chromeRevision==frame->chromeRevision){layer=lastGpuFrame->plots[size_t(i)];continue;}
             layer.bounds=scaled(50,y+27,700,107);
             const float device=float(chrome.getWidth())/float(getWidth());auto crop=(layer.bounds.toFloat()*device).toNearestInt().getIntersection(chrome.getBounds());layer.background=chrome.getClippedImage(crop);
@@ -690,19 +661,20 @@ void DuckPocketAudioProcessorEditor::paint(juce::Graphics& g){
         }
     }else
 #endif
-    {for(int i=0;i<2;++i){const float y=i?583.f:396.f;const juce::Rectangle<float> plot(50,y+27,700,107);if(!g.clipRegionIntersects(plot.toNearestInt()))continue;
+    {for(int i=0;i<2;++i){const float y=i?526.f:339.f;const juce::Rectangle<float> plot(50,y+27,700,107);if(!g.clipRegionIntersects(plot.toNearestInt()))continue;
         // On Windows use the native Graphics context directly, rather than
         // uploading offscreen cores and compositing a full-DPI bloom on CPU.
         graph(g,{32,y,752,160},i==0);
     }}
-    if(triggerStamp>=0&&!gainFrozen){const float flash=1.f-float((juce::Time::getMillisecondCounterHiRes()-triggerStamp)/180.);if(flash>0){g.setColour(look.tokens().out.withAlpha(flash*.45f));g.fillRect(748.f,423.f,2.f,107.f);}}
-    if(filtersExpanded&&g.clipRegionIntersects({48,792,704,100}))paintDynamicLabels(g);
+    if(triggerStamp>=0&&!gainFrozen){const float flash=1.f-float((juce::Time::getMillisecondCounterHiRes()-triggerStamp)/180.);if(flash>0){g.setColour(look.tokens().out.withAlpha(flash*.45f));g.fillRect(748.f,366.f,2.f,107.f);}}
+    if(filtersExpanded&&g.clipRegionIntersects({0,717,800,109}))paintDynamicLabels(g);
 }
 void DuckPocketAudioProcessorEditor::captureBlurSnapshot(){
     if(capturingBlur||blurArea.isEmpty())return;
     capturingBlur=true;const float old=bypassMix;bypassMix=0;
+    const float oldUpdateAlpha=updatePanel.getAlpha();updatePanel.setAlpha(0);
     auto source=createComponentSnapshot(blurArea,true,1.f);
-    bypassMix=old;capturingBlur=false;
+    updatePanel.setAlpha(oldUpdateAlpha);bypassMix=old;capturingBlur=false;
     if(!source.isValid()||source.getWidth()<8||source.getHeight()<8)return;
     const int w=juce::jmax(16,source.getWidth()/2),h=juce::jmax(16,source.getHeight()/2);
     juce::Image small(juce::Image::ARGB,w,h,true,juce::SoftwareImageType());
@@ -746,7 +718,7 @@ void DuckPocketAudioProcessorEditor::captureActivationBackdrop(){
     activationPanel.backdrop=soft;activationPanel.palette=look.tokens();activationPanel.repaint();
 }
 void DuckPocketAudioProcessorEditor::paintOverChildren(juce::Graphics& g){
-    if(capturingBlur||activationPanel.isVisible()||bypassMix<.5f||!blurredSnapshot.isValid())return;
+    if(capturingBlur||activationPanel.isVisible()||updatePanel.isVisible()||bypassMix<.5f||!blurredSnapshot.isValid())return;
     juce::Graphics::ScopedSaveState save(g);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     g.drawImage(blurredSnapshot,blurArea.toFloat(),juce::RectanglePlacement::stretchToFit);
@@ -804,6 +776,18 @@ void DuckPocketAudioProcessorEditor::setOpenGL(bool enabled,bool persist){
     invalidateChrome();
 }
 #endif
+bool DuckPocketAudioProcessorEditor::keyPressed(const juce::KeyPress& key){
+    return updatePanel.isVisible()&&updatePanel.keyPressed(key);
+}
+void DuckPocketAudioProcessorEditor::syncUpdateNotice(){
+    if(!updateView)return;
+    const bool eligible=isShowing()&&!activationPanel.isVisible();
+    updateView->eligible.store(eligible);
+    const auto notice=pocket::updates::Service::notice(updateView);
+    const bool show=eligible&&notice!=nullptr;
+    if(show)updatePanel.setVersion(notice->version);
+    if(updatePanel.isVisible()!=show){const bool focused=hasKeyboardFocus(true);updatePanel.setVisible(show);if(show){updatePanel.toFront(false);if(focused)updatePanel.grabKeyboardFocus();}}
+}
 void DuckPocketAudioProcessorEditor::frameTick(){
     if(audioProcessor.hasPaidLicense())activationOverride=false;
  const bool showActivation=!audioProcessor.isActivated()||activationOverride;
@@ -811,6 +795,7 @@ void DuckPocketAudioProcessorEditor::frameTick(){
         activationPanel.setVisible(showActivation);activationBackdropDirty=true;
         if(!showActivation)activationPanel.backdrop={};
     }
+    syncUpdateNotice();
     activateButton.setEnabled(!audioProcessor.onlineActivationBusy());
     trialButton.setEnabled(!audioProcessor.trialExpired());
     if(trialActivation&&audioProcessor.trialExpired())setActivationMode(false);

@@ -1,4 +1,5 @@
 #pragma once
+#include "UpdatePanel.h"
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "UIStyle.h"
@@ -10,9 +11,9 @@ class PocketLook final:public juce::LookAndFeel_V4 {
 public:
     PocketTheme theme=PocketTheme::SolidDark;
     PocketTokens tokens() const{return PocketTokens::forTheme(theme); }
-    bool isDark() const{return theme!=PocketTheme::SolidWhite;}
-    bool isNeon() const{return theme==PocketTheme::Neon;}
-    bool isAmber() const{return theme==PocketTheme::Amber;}
+    bool isDark() const{return true;}
+    bool isNeon() const{return false;}
+    bool isAmber() const{return false;}
     bool hasGlow() const{return true;}
     juce::Colour pick(juce::uint32 neon,juce::uint32 dark,juce::uint32 white) const;
     juce::Colour ink() const;
@@ -105,10 +106,14 @@ public:
     HeaderValue(PocketLook& l,bool decibels):look(l),db(decibels){setSliderStyle(juce::Slider::RotaryVerticalDrag);setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);setMouseDragSensitivity(db?180:200);setDoubleClickReturnValue(true,db?0:100);setWantsKeyboardFocus(true);}
     juce::String displayedValue() const {return db?juce::String(std::abs(getValue())<.05?0.:getValue(),1)+" dB":juce::String(getValue(),0)+"%";}
     void paint(juce::Graphics& g) override {
-        const auto t=look.tokens();const float scale=float(getHeight())/21.7f;auto r=getLocalBounds().toFloat().reduced(.75f*scale);
-        g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.raised);g.fillRoundedRectangle(r,2.5f*scale);
-        g.setColour(t.out.withAlpha(isMouseOverOrDragging()?1.f:.75f));g.drawRoundedRectangle(r,2.5f*scale,juce::jmax(.6f,scale));
-        g.setColour(t.ink);g.setFont(pocketFont(14.f*scale));g.drawText(displayedValue(),r,juce::Justification::centred);
+        const auto t=look.tokens();const float scale=float(getWidth())/90.f;
+        auto r=getLocalBounds().toFloat().reduced(.5f*scale);
+        g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.glass);g.fillRoundedRectangle(r,8.f*scale);
+        g.setColour(t.out.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
+        g.drawLine(50.f*scale,r.getY(),50.f*scale,r.getBottom(),.7f*scale);
+        g.setColour(t.out);g.setFont(pocketFont(9.f*scale));
+        g.drawText(db?"OUTPUT":"MIX",juce::Rectangle<float>{2.f*scale,0,46.f*scale,float(getHeight())},juce::Justification::centred);
+        g.drawText(displayedValue(),juce::Rectangle<float>{51.f*scale,0,38.f*scale,float(getHeight())},juce::Justification::centred);
     }
 private:
     PocketLook& look;bool db;
@@ -123,6 +128,7 @@ public:
     void resized() override;
     void parentHierarchyChanged() override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     friend struct DuckUiTestAccess;
@@ -139,6 +145,9 @@ private:
     using SliderAttachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     DuckPocketAudioProcessor& audioProcessor;
     PocketLook look;
+    PocketUpdatePanel updatePanel;
+    std::shared_ptr<pocket::updates::EditorState> updateView;
+    void syncUpdateNotice();
     struct ActivationPanel : juce::Component,juce::FileDragAndDropTarget {
         bool offline=false,dragging=false;
         juce::Image backdrop;
@@ -206,8 +215,8 @@ private:
     long long summaryBin=-1;
     std::vector<PocketTrace> frozenGain,frozenSummary;
     bool gainFrozen=false,scopeFrozen=false,filtersExpanded=false;
-    static constexpr float expandedDesignHeight=905.f;
-    float designHeight() const{return filtersExpanded?expandedDesignHeight:792.f;}
+    static constexpr float expandedDesignHeight=826.f;
+    float designHeight() const{return filtersExpanded?expandedDesignHeight:720.f;}
     void setFiltersExpanded(bool expanded,bool persist=true);
     double gainResume=0,scopeResume=0;
     bool ready=false,rangeGesture=false,processRangeGesture=false,capturingBlur=false,bypassTarget=false;

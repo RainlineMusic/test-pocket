@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "PocketDSP.h"
 #include "License.h"
+#include "UpdateService.h"
 
 struct PocketTrace {
     float keyLo=0, keyHi=0, outLo=0, outHi=0, gain=1;
@@ -17,6 +18,7 @@ public:
     ~DuckPocketAudioProcessor() override;
     int getLookaheadMs() const noexcept;
     void selectLookahead(int index);
+    void selectDurationMode(bool percentage);
     void playDuck() noexcept { duckRequested.store(true,std::memory_order_release); }
     bool usesExtendedAttack() const noexcept {return extendedAttack->load()>.5f;}
     juce::RangedAudioParameter& attackParameter(){return *parameters.getParameter(usesExtendedAttack()?"attackMs":"attack");}
@@ -67,10 +69,13 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 
     juce::AudioProcessorValueTreeState parameters;
+    pocket::updates::Service& updateService() noexcept { return *updates; }
 
 private:
     friend struct DuckLicenseTestAccess;
     juce::SharedResourcePointer<pocket::LicenseState> license;
+    // One worker survives editor closure, until the last processor is removed.
+    juce::SharedResourcePointer<pocket::updates::Service> updates;
     float monitorMix=0.f;
     void prepareDuck(double sampleRate);
     void mixDuck(juce::AudioBuffer<float>&);

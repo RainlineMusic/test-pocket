@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "update_fixture.h"
 #include "license_fixture.h"
 #include "trial_tests.h"
 #include "management_tests.h"
@@ -7,6 +8,7 @@
 struct DuckLicenseTestAccess {static void active(DuckPocketAudioProcessor& p,bool b){p.license->active.store(b);}};
 static void check(bool b,const char* m){if(!b){std::cerr<<"FAIL "<<m<<'\n';std::abort();}}
 int main(){
+ ScopedUpdateTestIsolation updateIsolation;
  juce::ScopedJuceInitialiser_GUI init;
  runManagementTests("DuckPocket",managementfixture::DuckPocketactive,managementfixture::DuckPocketexpired,managementfixture::DuckPocketextended,managementfixture::DuckPocketrevoked,managementfixture::DuckPocketrestored);
  runTrialTests("DuckPocket",trialfixture::DuckPocketactive,trialfixture::DuckPocketexpired,testLicense,pocket::licenseModulus);
