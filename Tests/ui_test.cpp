@@ -84,9 +84,14 @@ struct DuckUiTestAccess {
  static ModernDial& balance(DuckPocketAudioProcessorEditor& e){return e.midSide;}
  static bool layout(DuckPocketAudioProcessorEditor& e){
   const auto bounds=e.getLocalBounds();
-  const juce::Component* controls[]{&e.influence,&e.duration,&e.attack,&e.outputGain,&e.mix,&e.midSide,&e.sidechainRange,&e.processingRange,&e.settingsButton,&e.bypassButton,&e.freezeButton};
-  for(auto* c:controls)if(c->isVisible()&&!bounds.contains(c->getBounds()))return false;
-  for(size_t i=0;i<11;++i)for(size_t j=i+1;j<11;++j)if(controls[i]->getBounds().intersects(controls[j]->getBounds()))return false;
+  const juce::Component* controls[]{&e.influence,&e.duration,&e.attack,&e.outputGain,&e.mix,&e.midSide,&e.sidechainRange,&e.processingRange,&e.settingsButton,&e.bypassButton,&e.freezeButton,&e.listenButton};
+  const char* names[]{"Influence","Duration","Attack","Output","Mix","M/S","Sidechain filter","Processing range","Settings","Bypass","Freeze","Listen"};
+  for(size_t i=0;i<std::size(controls);++i)if(controls[i]->isVisible()&&!bounds.contains(controls[i]->getBounds())){
+   std::cerr<<"outside editor: "<<names[i]<<" "<<controls[i]->getBounds().toString()<<" editor="<<bounds.toString()<<"\n";return false;
+  }
+  for(size_t i=0;i<std::size(controls);++i)for(size_t j=i+1;j<std::size(controls);++j)if(controls[i]->isVisible()&&controls[j]->isVisible()&&controls[i]->getBounds().intersects(controls[j]->getBounds())){
+   std::cerr<<"overlap: "<<names[i]<<" "<<controls[i]->getBounds().toString()<<" and "<<names[j]<<" "<<controls[j]->getBounds().toString()<<" editor="<<bounds.toString()<<"\n";return false;
+  }
   return e.gainArea.getWidth()==e.scopeArea.getWidth()&&e.gainArea.getHeight()==e.scopeArea.getHeight();
  }
  static void freeze(DuckPocketAudioProcessorEditor& e){e.freezeButton.triggerClick();}

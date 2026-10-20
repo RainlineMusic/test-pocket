@@ -131,7 +131,7 @@ void ModernDial::paint(juce::Graphics& g){
     const float factor=float(getWidth())/designWidth;
     const float scale=g.getInternalContext().getPhysicalPixelScaleFactor();
     const int pw=juce::jmax(1,juce::roundToInt(getWidth()*scale)),ph=juce::jmax(1,juce::roundToInt(getHeight()*scale));
-    const juce::Point<float> centre=compact?juce::Point<float>{66.26f,75.40f}:juce::Point<float>{119.269f,124.265f};
+    const juce::Point<float> centre=compact?juce::Point<float>{66.26f,75.40f}:juce::Point<float>{119.269f,122.265f};
     const float radius=compact?51.236f:97.5f,faceRadius=compact?31.34f:60.f;
     if(!body.isValid()||body.getWidth()!=pw||body.getHeight()!=ph||bodyTheme!=look.theme||std::abs(bodyScale-scale)>.001f){
         body=juce::Image(juce::Image::ARGB,pw,ph,true,juce::SoftwareImageType());bodyTheme=look.theme;bodyScale=scale;
@@ -139,7 +139,7 @@ void ModernDial::paint(juce::Graphics& g){
         pocket::designer::knob(bg,compact,centre,radius,faceRadius);
         pocket::designer::rivets(bg,compact);
         bg.setColour(t.ink);bg.setFont(pocketFont(compact?12.f:16.f));
-        bg.drawText(title.toUpperCase(),juce::Rectangle<float>{0,compact?132.f:239.f,designWidth,compact?18.f:26.f},juce::Justification::centred);
+        bg.drawText(title.toUpperCase(),juce::Rectangle<float>{0,compact?132.f:237.f,designWidth,compact?18.f:26.f},juce::Justification::centred);
 
     }
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);g.drawImageTransformed(body,juce::AffineTransform::scale(1.f/bodyScale));
@@ -392,7 +392,9 @@ void DuckPocketAudioProcessorEditor::mouseDoubleClick(const juce::MouseEvent& ev
 void DuckPocketAudioProcessorEditor::resized(){
     freezeButton.setBounds(scaled(327,322,22,22));listenButton.setBounds(scaled(351,322,22,22));
     settingsButton.setBounds(scaled(715,7,32,32));bypassButton.setBounds(scaled(754,7,32,32));
-    influence.setBounds(scaled(60,38,240,270));duration.setBounds(scaled(503,38,240,270));
+    // Header buttons end at Y=39; preserve the full Y=42 rivet without
+    // extending the transparent dial hit region into Settings at small sizes.
+    influence.setBounds(scaled(60,40,240,268));duration.setBounds(scaled(503,40,240,268));
     attack.setBounds(scaled(334,3,132,150));midSide.setBounds(scaled(334,154,132,150));
     mix.setBounds(0,0,0,0);outputGain.setBounds(scaled(378,325,90,16));
     expandButton.setBounds(scaled(320,686,160,34));listenButton.setVisible(true);

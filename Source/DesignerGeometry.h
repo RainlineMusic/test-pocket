@@ -163,7 +163,7 @@ inline void rivets(juce::Graphics& g,bool small){
     static const juce::Point<float> large[]={{102.576f,255.252f},{257.496f,254.353f},{63.2988f,194.399f},{66.0166f,121.981f},{109.779f,64.2186f},{178.758f,42.0023f},{248.006f,63.3676f},{292.476f,120.587f},{296.085f,192.966f}};
     static const juce::Point<float> little[]={{358.963f,128.378f},{440.601f,127.904f},{338.265f,96.3098f},{339.698f,58.1478f},{362.759f,27.7085f},{399.109f,16.0012f},{435.6f,27.2601f},{459.035f,57.4132f},{460.937f,95.5546f}};
     const auto* points=small?little:large;const float radius=small?1.2f:1.7f;
-    for(int i=0;i<9;++i){const auto p=points[i]-juce::Point<float>(small?334.f:60.f,small?3.f:38.f);
+    for(int i=0;i<9;++i){const auto p=points[i]-juce::Point<float>(small?334.f:60.f,small?3.f:40.f);
         g.setColour(juce::Colours::black.withAlpha(.8f));g.fillEllipse(p.x-radius,p.y-radius+.6f,2*radius,2*radius);
         g.setColour(juce::Colour(0xff9aaecf).withAlpha(.45f));g.fillEllipse(p.x-radius,p.y-radius,2*radius,2*radius);
         g.setColour(juce::Colours::white.withAlpha(.27f));g.drawLine(p.x-.6f,p.y-.6f,p.x+.4f,p.y-.6f,.5f);
