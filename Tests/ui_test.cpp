@@ -113,6 +113,7 @@ struct DuckUiTestAccess {
  static std::uint64_t paints(DuckPocketAudioProcessorEditor& e){return e.paintCount;}
  static bool widthResizePending(DuckPocketAudioProcessorEditor& e){return !e.chromeValid&&e.resizeStamp>0;}
  static std::uint64_t caches(DuckPocketAudioProcessorEditor& e){return e.chromeBuildCount;}
+ static std::uint64_t iconCaches(DuckPocketAudioProcessorEditor& e){std::uint64_t count=0;for(const auto& cache:e.look.buttonIcons)count+=cache.builds;return count;}
 #if DUCK_ENABLE_OPENGL
  static void gl(DuckPocketAudioProcessorEditor& e,bool enabled){e.setOpenGL(enabled,false);}
  static void simulateFailedGl(DuckPocketAudioProcessorEditor& e){e.setOpaque(false);e.glowRenderer=std::make_unique<PocketGlowRenderer>();e.glowRenderer->ready.store(false);e.glowRenderer->presented.store(true);e.glowRenderer->failed.store(true);e.signalPeak=e.currentReduction=0;}
@@ -343,12 +344,13 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  p.parameters.getParameter("bypass")->setValueNotifyingHost(0);DuckUiTestAccess::tick(*e);DuckUiTestAccess::collapse(*e,true);
  for(int width:{400,615,1500}){
   DuckUiTestAccess::collapse(*e,true);e->setSize(width,juce::roundToInt(width*826./800.));DuckUiTestAccess::settle(*e);
-  const auto before=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);const auto cache=DuckUiTestAccess::caches(*e);
+  const auto before=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);const auto cache=DuckUiTestAccess::caches(*e),iconCache=DuckUiTestAccess::iconCaches(*e);
   const int topHeight=juce::roundToInt(681.f*float(width)/800.f*2.f);
   for(int fold=0;fold<4;++fold){DuckUiTestAccess::collapse(*e,(fold%2)!=0);
    const auto after=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);
    check(e->getWidth()==width,"fold never changes width at the minimum or maximum size");
    check(DuckUiTestAccess::caches(*e)==cache,"fold reuses chrome immediately, without settling or regeneration");
+   check(DuckUiTestAccess::iconCaches(*e)==iconCache,"fold reuses icons at unchanged size and DPI");
    juce::Image::BitmapData a(before,juce::Image::BitmapData::readOnly),b(after,juce::Image::BitmapData::readOnly);
    const auto grip=(DuckUiTestAccess::resizeGrip(*e).toFloat()*2.f).toNearestInt();
    for(int y=0;y<topHeight;++y)for(int x=0;x<a.width;++x)if(!grip.contains(x,y)&&!samePixel(a.getPixelColour(x,y),b.getPixelColour(x,y))){std::cerr<<"fold diff width="<<width<<" fold="<<fold<<" pixel="<<x<<","<<y<<" before="<<a.getPixelColour(x,y).toString()<<" after="<<b.getPixelColour(x,y).toString()<<" height="<<e->getHeight()<<"\n";check(false,"paused top/graph pixels stay identical through fold");}

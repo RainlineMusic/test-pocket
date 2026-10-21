@@ -49,13 +49,13 @@ void PocketLook::drawButtonBackground(juce::Graphics& g,juce::Button& button,con
         g.setColour(tokens().neutral.withAlpha(button.hasKeyboardFocus(true)?.65f:.14f));
         g.drawRoundedRectangle(r,4*scale,.65f*scale);return;
     }
-    const auto name=button.getButtonText();if(name=="expand"||name=="settings"||name=="power")return;
+    const auto name=button.getButtonText();if(name=="expand"||name=="settings"||name=="power"||name=="freeze"||name=="listen")return;
     const auto t=tokens();auto r=button.getLocalBounds().toFloat().reduced(3);
     g.setColour((hover||down||button.getToggleState())?t.neutral.withAlpha(.15f):t.glass.withAlpha(.8f));g.fillEllipse(r);
     g.setColour(t.neutral);g.drawEllipse(r,.8f);
 
 }
-void PocketLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool,bool){
+void PocketLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool hover,bool down){
     if(bool(b.getProperties().getWithDefault("pocket.activationText",false))){
         const float scale=float(b.getProperties().getWithDefault("pocket.activationScale",1.5f));
         const bool tab=bool(b.getProperties().getWithDefault("pocket.activationTab",false));
@@ -71,8 +71,28 @@ void PocketLook::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool,bool)
     auto r=b.getLocalBounds().toFloat();auto name=b.getButtonText();
 
     if(name=="settings"||name=="power"||name=="freeze"||name=="listen"){
-        const auto icon=name=="settings"?pocket::designer::Icon::settings:(name=="power"?pocket::designer::Icon::bypass:(name=="freeze"?pocket::designer::Icon::freeze:pocket::designer::Icon::listen));
-        pocket::designer::drawIcon(g,icon,b.getLocalBounds().toFloat(),tokens().neutral.withAlpha(b.isEnabled()?1.f:.4f));return;
+        const size_t index=name=="settings"?0u:(name=="power"?1u:(name=="freeze"?2u:3u));
+        const auto icon=index==0?pocket::designer::Icon::settings:(index==1?pocket::designer::Icon::bypass:(index==2?pocket::designer::Icon::freeze:pocket::designer::Icon::listen));
+        const auto palette=tokens();const auto tint=palette.neutral.withAlpha(b.isEnabled()?1.f:.4f);
+        const float scale=juce::jlimit(.75f,4.f,g.getInternalContext().getPhysicalPixelScaleFactor());
+        const int width=juce::jmax(1,juce::roundToInt(b.getWidth()*scale)),height=juce::jmax(1,juce::roundToInt(b.getHeight()*scale));
+        const bool active=hover||down||b.getToggleState();auto& cache=buttonIcons[index];
+        if(!cache.image.isValid()||cache.image.getWidth()!=width||cache.image.getHeight()!=height||cache.tint!=tint||std::abs(cache.scale-scale)>.001f||cache.active!=active){
+            cache.image=juce::Image(juce::Image::ARGB,width,height,true,juce::SoftwareImageType());
+            cache.tint=tint;cache.scale=scale;cache.active=active;++cache.builds;
+            juce::Graphics cg(cache.image);cg.addTransform(juce::AffineTransform::scale(scale));
+            const auto bounds=b.getLocalBounds().toFloat();
+            if(index>=2){
+                const auto circle=bounds.reduced(3.f);
+                cg.setColour(active?palette.neutral.withAlpha(.15f):palette.glass.withAlpha(.8f));cg.fillEllipse(circle);
+                cg.setColour(palette.neutral);cg.drawEllipse(circle,.8f);
+            }
+            pocket::designer::drawIcon(cg,icon,bounds,tint);
+        }
+        // Rasterize once in a fixed local coordinate system. CoreGraphics
+        // stroke antialiasing must not depend on the editor's current height.
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(cache.image,b.getLocalBounds().toFloat(),juce::RectanglePlacement::stretchToFit);return;
     }
     const auto controlInk=isDark()?tokens().out:ink();
     auto c=r.getCentre();float s=juce::jmin(r.getWidth(),r.getHeight())/40;juce::Path p;

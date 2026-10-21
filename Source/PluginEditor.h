@@ -25,6 +25,16 @@ public:
     void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
     void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
     void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
+private:
+    friend struct DuckUiTestAccess;
+    struct ButtonIconCache {
+        juce::Image image;
+        juce::Colour tint;
+        float scale=0;
+        bool active=false;
+        std::uint64_t builds=0;
+    };
+    std::array<ButtonIconCache,4> buttonIcons;
 };
 
 class ResettableRangeSlider final:public juce::Slider {
