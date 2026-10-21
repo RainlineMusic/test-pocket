@@ -74,12 +74,13 @@ public:
     // (e.g. "AUTO"); empty means keep the default infinity glyph.
     ModernDial(PocketLook&,juce::String,juce::String,juce::String,juce::uint32,bool=false,bool=false,bool=false,juce::String={});
     ~ModernDial() override {stopTimer();}
+    void setMaterialInChrome(bool enabled){materialInChrome=enabled;body={};repaint();}
     bool isAutoValue() const {return infinity&&getValue()>=getMaximum();}
     float valueTextHeight(const juce::String& value) const {
         const float scale=float(getWidth())/(compact?132.f:240.f);
-        const float preferred=(compact?14.f:22.f)*scale;
+        const float preferred=(compact?14.f:23.5f)*scale;
         const float diameter=(compact?60.f:112.f)*scale;
-        const float width=juce::GlyphArrangement::getStringWidth(pocketFont(compact?14.f:22.f,true),value)*scale;
+        const float width=juce::GlyphArrangement::getStringWidth(pocketFont(compact?14.f:23.5f,true),value)*scale;
         return juce::jlimit(6.f*scale,preferred,preferred*diameter/juce::jmax(1.f,width+1.f));
     }
     void mouseEnter(const juce::MouseEvent& e) override {juce::Slider::mouseEnter(e);animate(.65f);}
@@ -91,7 +92,7 @@ public:
         if(unit=="balance")return juce::String(juce::roundToInt(std::abs(getValue())*100.))+"%";
         if(unit=="dB")return juce::String(std::abs(getValue())<.005?0.:getValue(),2);
         if(title=="Attack")return juce::String(getValue(),1);
-        if(isAutoValue()&&unit=="ms")return "AUTO";
+        if(isAutoValue()&&title=="Duration")return "AUTO";
         return juce::String(getValue(),title=="Influence"?1:0)+(unit=="%"?"%":" ms");
     }
     juce::String balanceLabel() const {return getValue()<-.0001?"mid":(getValue()>.0001?"side":"M/S");}
@@ -100,7 +101,10 @@ private:
     PocketLook& look;
     juce::String title,subtitle,unit;
     bool infinity,compact;
-    juce::Image body,ringImage;
+    bool materialInChrome=false;
+    juce::Image body,ringImage,valueImage;
+    juce::String valueImageKey;
+    float valueImageScale=0;
     std::unique_ptr<juce::Drawable> heading;
     double ringValue=std::numeric_limits<double>::quiet_NaN();
     PocketTheme bodyTheme=PocketTheme::Neon;
@@ -119,9 +123,9 @@ public:
         const auto t=look.tokens();const float scale=float(getWidth())/90.f;
         auto r=getLocalBounds().toFloat().reduced(.5f*scale);
         g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.glass);g.fillRoundedRectangle(r,8.f*scale);
-        g.setColour(t.neutral.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
+        g.setColour(t.brand.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
         g.drawLine(50.f*scale,r.getY(),50.f*scale,r.getBottom(),.7f*scale);
-        g.setColour(t.neutral);g.setFont(pocketFont(9.f*scale));
+        g.setColour(t.brand);g.setFont(pocketFont(9.f*scale));
         g.drawText(db?"OUTPUT":"MIX",juce::Rectangle<float>{2.f*scale,0,46.f*scale,float(getHeight())},juce::Justification::centred);
         g.drawText(displayedValue(),juce::Rectangle<float>{51.f*scale,0,38.f*scale,float(getHeight())},juce::Justification::centred);
     }
@@ -247,7 +251,7 @@ private:
     // Reference-coordinate gradients, rebuilt only when the theme changes.
     std::array<juce::ColourGradient,6> traceFades;
     void syncDurationMode();
-    juce::Image blurredSnapshot,chrome;
+    juce::Image blurredSnapshot,chrome,gainFillTexture;
 #if JUCE_WINDOWS
     juce::Image nativeChrome;
     std::uint64_t nativeChromeRevision=0,nativeChromeBuildCount=0;

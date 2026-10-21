@@ -81,7 +81,7 @@ foreach(test_name numerical relative_duration null mix_attack lookahead normaliz
  add_executable(Pocket_${test_name} Tests/${test_name}_test.cpp)
  add_test(NAME Pocket_${test_name} COMMAND Pocket_${test_name})
 endforeach()
-juce_add_binary_data(DuckAssets SOURCES Assets/Fonts/Inter-Regular.ttf Assets/Fonts/Inter-Medium.ttf Assets/Designer/Logo.svg Assets/Audio/Duck44100.wav Assets/Audio/Duck48000.wav Assets/Audio/Duck88200.wav Assets/Audio/Duck96000.wav Assets/Audio/Duck176400.wav Assets/Audio/Duck192000.wav)
+juce_add_binary_data(DuckAssets SOURCES Assets/Fonts/Inter-Regular.ttf Assets/Fonts/Inter-Medium.ttf Assets/Designer/Logo.svg Assets/Designer/Frame19Material.png Assets/Designer/Frame19Thumb.png Assets/Designer/Frame19Range.png Assets/Audio/Duck44100.wav Assets/Audio/Duck48000.wav Assets/Audio/Duck88200.wav Assets/Audio/Duck96000.wav Assets/Audio/Duck176400.wav Assets/Audio/Duck192000.wav)
 set_target_properties(DuckAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 target_link_libraries(DuckPocket PUBLIC DuckAssets)
 if(DUCK_BUILD_UI_TESTS)
