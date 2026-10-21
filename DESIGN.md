@@ -1,3 +1,15 @@
+# Frame 19 fidelity pass — current (2026-10-21)
+
+The supplied Frame 19 PNG and SVG are the visual authority; the accompanying review is advisory where marked “check”. Static Figma filter effects are baked at 4x into Frame19Material.png, including complete four-dial shadow extents, authored ring tracks, dark rivets, exact outlined section titles, panel wells and dividers. Software and Direct2D retain the existing physical-DPI chrome cache. Original SVGs remain editable; Tools/export_frame19_assets.py reproduces the committed assets with resvg-py 0.5.0.
+
+Dynamic rings, indicators, parameter values, waveforms, slider bounds and range fill are separate. Influence uses the designer 315-degree sweep, so 100 of 150 percent ends at approximately 1 o’clock. Full percentage Duration displays AUTO; its parameter remains 100 percent. Attack still reports actual milliseconds and M/S retains its direction label. The reference’s demonstration parameter/audio states are not copied into DSP defaults.
+
+New reference colors supersede the earlier white-icon request: logo, Settings, Bypass, Freeze, Listen and Output use #9AAECF. Graph labels retain authored cyan OUT / orange KEY. Main dial values are white. A JUCE line height of 23.5 matches the visible glyph bounds of the reference’s approximately 20 px em size; subtitles use 11.5. Values and captions are cached by content, size and DPI to keep CoreGraphics stable through folding. Ring cores are white with two separately cached blurred strokes. Slider grooves are 4 units high and the light is confined to the selected interval; thumb and range cross-section effects are pre-baked, so no slider blur runs in paint.
+
+The PNG visibly has dark recessed graph beds, so they are retained despite the review’s tentative suggestion to remove them. Gain fill uses a palette-cached 2-D alpha texture for vertical depth and horizontal data age. Windows converts that texture alongside the existing native chrome cache, once per cache revision. Bypass masking, activation behavior, trial/license logic, parameter IDs/ranges/defaults and audio processing are unchanged.
+
+Older sections below document superseded revisions.
+
 # Header Mix/Output, Attack and stable glow — current
 
 Header numeric fields: Mix (418,12,90,31), Output (585,12,115,31); labels `mix` and `output` at their left. Field height equals settings/power (31 units). Group spacing is 8 units, with a 16-unit breathing space before Settings. Both fields use native slider host gestures, vertical drag, keyboard input, double-click reset and tooltips. Output displays one decimal with negative zero suppressed. The old central Output position (334,88.70,132,135) becomes Attack, with a cached Inter curved heading and value/unit on separate lines. Neutral M/S subtitle uses `M/S`; direction uses lowercase `mid`/`side`.

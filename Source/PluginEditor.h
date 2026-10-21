@@ -1,4 +1,5 @@
 #pragma once
+#include "UpdatePanel.h"
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "UIStyle.h"
@@ -10,9 +11,9 @@ class PocketLook final:public juce::LookAndFeel_V4 {
 public:
     PocketTheme theme=PocketTheme::SolidDark;
     PocketTokens tokens() const{return PocketTokens::forTheme(theme); }
-    bool isDark() const{return theme!=PocketTheme::SolidWhite;}
-    bool isNeon() const{return theme==PocketTheme::Neon;}
-    bool isAmber() const{return theme==PocketTheme::Amber;}
+    bool isDark() const{return true;}
+    bool isNeon() const{return false;}
+    bool isAmber() const{return false;}
     bool hasGlow() const{return true;}
     juce::Colour pick(juce::uint32 neon,juce::uint32 dark,juce::uint32 white) const;
     juce::Colour ink() const;
@@ -24,6 +25,16 @@ public:
     void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
     void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
     void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
+private:
+    friend struct DuckUiTestAccess;
+    struct ButtonIconCache {
+        juce::Image image;
+        juce::Colour tint;
+        float scale=0;
+        bool active=false;
+        std::uint64_t builds=0;
+    };
+    std::array<ButtonIconCache,4> buttonIcons;
 };
 
 class ResettableRangeSlider final:public juce::Slider {
@@ -63,12 +74,13 @@ public:
     // (e.g. "AUTO"); empty means keep the default infinity glyph.
     ModernDial(PocketLook&,juce::String,juce::String,juce::String,juce::uint32,bool=false,bool=false,bool=false,juce::String={});
     ~ModernDial() override {stopTimer();}
+    void setMaterialInChrome(bool enabled){materialInChrome=enabled;body={};repaint();}
     bool isAutoValue() const {return infinity&&getValue()>=getMaximum();}
     float valueTextHeight(const juce::String& value) const {
         const float scale=float(getWidth())/(compact?132.f:240.f);
-        const float preferred=(compact?14.f:22.f)*scale;
+        const float preferred=(compact?14.f:23.5f)*scale;
         const float diameter=(compact?60.f:112.f)*scale;
-        const float width=juce::GlyphArrangement::getStringWidth(pocketFont(compact?14.f:22.f,true),value)*scale;
+        const float width=juce::GlyphArrangement::getStringWidth(pocketFont(compact?14.f:23.5f,true),value)*scale;
         return juce::jlimit(6.f*scale,preferred,preferred*diameter/juce::jmax(1.f,width+1.f));
     }
     void mouseEnter(const juce::MouseEvent& e) override {juce::Slider::mouseEnter(e);animate(.65f);}
@@ -80,7 +92,7 @@ public:
         if(unit=="balance")return juce::String(juce::roundToInt(std::abs(getValue())*100.))+"%";
         if(unit=="dB")return juce::String(std::abs(getValue())<.005?0.:getValue(),2);
         if(title=="Attack")return juce::String(getValue(),1);
-        if(isAutoValue()&&unit=="ms")return "AUTO";
+        if(isAutoValue()&&title=="Duration")return "AUTO";
         return juce::String(getValue(),title=="Influence"?1:0)+(unit=="%"?"%":" ms");
     }
     juce::String balanceLabel() const {return getValue()<-.0001?"mid":(getValue()>.0001?"side":"M/S");}
@@ -89,7 +101,10 @@ private:
     PocketLook& look;
     juce::String title,subtitle,unit;
     bool infinity,compact;
-    juce::Image body,ringImage;
+    bool materialInChrome=false;
+    juce::Image body,ringImage,valueImage;
+    juce::String valueImageKey;
+    float valueImageScale=0;
     std::unique_ptr<juce::Drawable> heading;
     double ringValue=std::numeric_limits<double>::quiet_NaN();
     PocketTheme bodyTheme=PocketTheme::Neon;
@@ -105,10 +120,14 @@ public:
     HeaderValue(PocketLook& l,bool decibels):look(l),db(decibels){setSliderStyle(juce::Slider::RotaryVerticalDrag);setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);setMouseDragSensitivity(db?180:200);setDoubleClickReturnValue(true,db?0:100);setWantsKeyboardFocus(true);}
     juce::String displayedValue() const {return db?juce::String(std::abs(getValue())<.05?0.:getValue(),1)+" dB":juce::String(getValue(),0)+"%";}
     void paint(juce::Graphics& g) override {
-        const auto t=look.tokens();const float scale=float(getHeight())/21.7f;auto r=getLocalBounds().toFloat().reduced(.75f*scale);
-        g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.raised);g.fillRoundedRectangle(r,2.5f*scale);
-        g.setColour(t.out.withAlpha(isMouseOverOrDragging()?1.f:.75f));g.drawRoundedRectangle(r,2.5f*scale,juce::jmax(.6f,scale));
-        g.setColour(t.ink);g.setFont(pocketFont(14.f*scale));g.drawText(displayedValue(),r,juce::Justification::centred);
+        const auto t=look.tokens();const float scale=float(getWidth())/90.f;
+        auto r=getLocalBounds().toFloat().reduced(.5f*scale);
+        g.setColour(isMouseOverOrDragging()?t.raised.brighter(.12f):t.glass);g.fillRoundedRectangle(r,8.f*scale);
+        g.setColour(t.brand.withAlpha(isMouseOverOrDragging()?1.f:.85f));g.drawRoundedRectangle(r,8.f*scale,.7f*scale);
+        g.drawLine(50.f*scale,r.getY(),50.f*scale,r.getBottom(),.7f*scale);
+        g.setColour(t.brand);g.setFont(pocketFont(9.f*scale));
+        g.drawText(db?"OUTPUT":"MIX",juce::Rectangle<float>{2.f*scale,0,46.f*scale,float(getHeight())},juce::Justification::centred);
+        g.drawText(displayedValue(),juce::Rectangle<float>{51.f*scale,0,38.f*scale,float(getHeight())},juce::Justification::centred);
     }
 private:
     PocketLook& look;bool db;
@@ -123,6 +142,7 @@ public:
     void resized() override;
     void parentHierarchyChanged() override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     friend struct DuckUiTestAccess;
@@ -139,6 +159,9 @@ private:
     using SliderAttachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     DuckPocketAudioProcessor& audioProcessor;
     PocketLook look;
+    PocketUpdatePanel updatePanel;
+    std::shared_ptr<pocket::updates::EditorState> updateView;
+    void syncUpdateNotice();
     struct ActivationPanel : juce::Component,juce::FileDragAndDropTarget {
         bool offline=false,dragging=false;
         juce::Image backdrop;
@@ -156,23 +179,38 @@ private:
             g.setColour(juce::Colours::black.withAlpha(.38f));g.fillAll();
             auto r=card.toFloat();
             for(int i=3;i>0;--i){g.setColour(juce::Colours::black.withAlpha(.07f));g.fillRoundedRectangle(r.expanded(float(i*4)*uiScale).translated(0,float(i*2)*uiScale),(12.f+float(i*2))*uiScale);}
-            g.setColour(palette.chassis.brighter(.08f));g.fillRoundedRectangle(r,12*uiScale);
-            g.setColour(dragging?palette.out:palette.border.withAlpha(.8f));g.drawRoundedRectangle(r.reduced(.5f),12*uiScale,dragging?1.5f:1.f);
-            g.setColour(palette.ink.withAlpha(.06f));g.drawHorizontalLine(card.getY()+1,float(card.getX()+12),float(card.getRight()-12));
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff262b34),r.getCentreX(),r.getY(),
+                juce::Colour(0xff16181c),r.getCentreX(),r.getBottom(),false));
+            g.fillRoundedRectangle(r,7*uiScale);
+            g.setColour(dragging?palette.out:palette.neutral.withAlpha(.12f));
+            g.drawRoundedRectangle(r.reduced(.5f*uiScale),7*uiScale,(dragging?1.5f:.7f)*uiScale);
+            const auto tabs=juce::Rectangle<float>(r.getX()+10*uiScale,r.getY()+43*uiScale,305*uiScale,27*uiScale);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff1d1e21),0.f,tabs.getY(),
+                juce::Colour(0xff0e1010),0.f,tabs.getY()+3.4f*uiScale,false));
+            g.fillRoundedRectangle(tabs,7*uiScale);
+            g.setColour(palette.neutral.withAlpha(.13f));g.drawRoundedRectangle(tabs,7*uiScale,.6f*uiScale);
+            for(float x:{111.5f,213.5f})g.drawVerticalLine(juce::roundToInt(r.getX()+x*uiScale),tabs.getY()+7*uiScale,tabs.getBottom()-7*uiScale);
         }
     } activationPanel;
     juce::Label activationTitle,activationMessage,activationStatus;
     juce::TextEditor licenseInput;
-    juce::TextButton activateButton{"OK"},onlineButton{"Online (Recommended)"},offlineButton{"Offline"},copyDeviceButton{"Copy code"},chooseLicenseButton{"Choose file"};
+    juce::TextButton activateButton{"OK"},onlineButton{"Online"},offlineButton{"Offline"},copyDeviceButton{"Copy code"},chooseLicenseButton{"Choose file"};
     juce::TextEditor deviceCodeInput;
     juce::Label deviceCodeLabel;
     std::unique_ptr<juce::FileChooser> licenseChooser;
-    bool offlineActivation=false;
+    juce::TextButton trialButton{"Trial"},trialStartButton{"Start 7 day trial"},activationCloseButton{"Close"};
+    juce::Label trialAccept{"", "I accept the"},trialAnd{"", "and"};
+    juce::ToggleButton trialAgreement{""};
+    juce::HyperlinkButton trialTerms{"trial terms",juce::URL("https://rainlinemusic.com/trial?lang=en&version=2026-10-18-trial-v1")};
+    juce::HyperlinkButton trialPrivacy{"privacy policy",juce::URL("https://rainlinemusic.com/privacy?lang=en")};
+    bool offlineActivation=false,trialActivation=false,activationOverride=false;
     bool activationBackdropDirty=true;
     juce::String lastOnlineMessage;
     void captureActivationBackdrop();
     void updateActivationColours();
     void setActivationMode(bool offline);
+    void setTrialMode();
+    void openActivation();
     void importLicense(const juce::File&);
     ModernDial influence{look,"Influence","Depth","%",0xff5987ff};
     ModernDial duration{look,"Duration","Sidechain length","ms",0xff32d4cb,true,false,false,"AUTO"};
@@ -199,8 +237,8 @@ private:
     long long summaryBin=-1;
     std::vector<PocketTrace> frozenGain,frozenSummary;
     bool gainFrozen=false,scopeFrozen=false,filtersExpanded=false;
-    static constexpr float expandedDesignHeight=905.f;
-    float designHeight() const{return filtersExpanded?expandedDesignHeight:792.f;}
+    static constexpr float expandedDesignHeight=826.f;
+    float designHeight() const{return filtersExpanded?expandedDesignHeight:720.f;}
     void setFiltersExpanded(bool expanded,bool persist=true);
     double gainResume=0,scopeResume=0;
     bool ready=false,rangeGesture=false,processRangeGesture=false,capturingBlur=false,bypassTarget=false;
@@ -213,7 +251,7 @@ private:
     // Reference-coordinate gradients, rebuilt only when the theme changes.
     std::array<juce::ColourGradient,6> traceFades;
     void syncDurationMode();
-    juce::Image blurredSnapshot,chrome;
+    juce::Image blurredSnapshot,chrome,gainFillTexture;
 #if JUCE_WINDOWS
     juce::Image nativeChrome;
     std::uint64_t nativeChromeRevision=0,nativeChromeBuildCount=0;
@@ -240,6 +278,7 @@ private:
 #endif
     void setHistoryWindow(double seconds);
     void captureBlurSnapshot();
+    juce::RectangleList<int> bypassBlurRegions() const;
     void setFrozen(bool frozen);
     void invalidateChrome();
     void paintChrome(juce::Graphics&);

@@ -1,11 +1,17 @@
 #include "PluginProcessor.h"
+#include "update_fixture.h"
 #include "license_fixture.h"
+#include "trial_tests.h"
+#include "management_tests.h"
 #include <iostream>
 #include <cstdlib>
 struct DuckLicenseTestAccess {static void active(DuckPocketAudioProcessor& p,bool b){p.license->active.store(b);}};
 static void check(bool b,const char* m){if(!b){std::cerr<<"FAIL "<<m<<'\n';std::abort();}}
 int main(){
+ ScopedUpdateTestIsolation updateIsolation;
  juce::ScopedJuceInitialiser_GUI init;
+ runManagementTests("DuckPocket",managementfixture::DuckPocketactive,managementfixture::DuckPocketexpired,managementfixture::DuckPocketextended,managementfixture::DuckPocketrevoked,managementfixture::DuckPocketrestored);
+ runTrialTests("DuckPocket",trialfixture::DuckPocketactive,trialfixture::DuckPocketexpired,testLicense,pocket::licenseModulus);
  check(pocket::verifyLicense(testLicense,testDevice,testModulus),"standard RSA SHA256 signature accepted");
  check(!pocket::verifyLicense(testLicense,testDevice),"test key cannot activate production");
  auto altered=juce::String(testLicense).replaceSection(10,1,"f");
@@ -39,9 +45,9 @@ int main(){
  temp.replaceWithText(testLicense);check(!p->importLicenseFile(temp,error),"foreign file cannot activate");
  temp.replaceWithText(juce::String::repeatedString("a",2048));check(!p->importLicenseFile(temp,error),"oversized license rejected");temp.deleteFile();
  check(!p->startOnlineActivation("invalid",error)&&!p->onlineActivationBusy(),"invalid online key does not start network");
-#if ! JUCE_WINDOWS && ! JUCE_MAC
- check(!p->startOnlineActivation("DUCK-7K3M-9X2P-6R8N-4W5T",error),"unconfigured API fails locally");
-#endif
+const juce::String configuredApi=DUCK_LICENSE_API_URL;
+ check(configuredApi.isEmpty()||configuredApi.startsWith("https://"),"configured activation API requires HTTPS");
+ if(configuredApi.isEmpty())check(!p->startOnlineActivation("DUCK-7K3M-9X2P-6R8N-4W5T",error),"unconfigured API fails locally");
  p->setRateAndBufferSizeDetails(48000,256);p->prepareToPlay(48000,256);
  juce::AudioBuffer<float> audio(4,256);juce::MidiBuffer midi;
  for(int block=0;block<30;++block){for(int n=0;n<256;++n){audio.setSample(0,n,.2f);audio.setSample(1,n,.3f);audio.setSample(2,n,.9f);audio.setSample(3,n,.9f);}p->processBlock(audio,midi);}

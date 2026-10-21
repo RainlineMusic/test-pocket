@@ -1,0 +1,64 @@
+<svg width="800" height="826" viewBox="0 0 800 826" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_2196_314)">
+<rect width="800" height="826" fill="white"/>
+<rect width="800" height="809" fill="url(#paint0_radial_2196_314)"/>
+<rect width="150" height="340" transform="matrix(-1 0 0 1 476 0)" fill="url(#paint1_radial_2196_314)"/>
+<rect x="289" width="47" height="340" fill="url(#paint2_linear_2196_314)"/>
+<rect width="47" height="340" transform="matrix(-1 0 0 1 510 0)" fill="url(#paint3_linear_2196_314)"/>
+<rect y="685" width="800" height="141" fill="url(#paint4_radial_2196_314)"/>
+<rect y="717" width="800" height="109" fill="url(#paint5_radial_2196_314)"/>
+<rect y="500" width="800" height="25" fill="url(#paint6_radial_2196_314)"/>
+<g filter="url(#filter0_f_2196_314)">
+<rect x="-14" y="492" width="839" height="3" fill="#2B3137" fill-opacity="0.7"/>
+</g>
+<rect x="800" y="681" width="47" height="800" transform="rotate(90 800 681)" fill="url(#paint7_linear_2196_314)"/>
+</g>
+<defs>
+<filter id="filter0_f_2196_314" x="-21" y="485" width="853" height="17" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="3.5" result="effect1_foregroundBlur_2196_314"/>
+</filter>
+<radialGradient id="paint0_radial_2196_314" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(400) rotate(90) scale(809 865)">
+<stop stop-color="#262B34"/>
+<stop offset="1" stop-color="#16181C"/>
+</radialGradient>
+<radialGradient id="paint1_radial_2196_314" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(75) rotate(90) scale(340 340)">
+<stop stop-color="#2E343F"/>
+<stop offset="1" stop-color="#25282D"/>
+</radialGradient>
+<linearGradient id="paint2_linear_2196_314" x1="289" y1="165" x2="336" y2="165" gradientUnits="userSpaceOnUse">
+<stop offset="0.24164" stop-color="#262B35" stop-opacity="0"/>
+<stop offset="0.470457" stop-color="#262A33"/>
+<stop offset="0.776951" stop-color="#1D2028"/>
+<stop offset="0.835401" stop-color="#1E2331" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="paint3_linear_2196_314" x1="8.73626e-07" y1="165" x2="47" y2="165" gradientUnits="userSpaceOnUse">
+<stop offset="0.24164" stop-color="#262B35" stop-opacity="0"/>
+<stop offset="0.470457" stop-color="#262A33"/>
+<stop offset="0.776951" stop-color="#1D2028"/>
+<stop offset="0.835401" stop-color="#1E2331" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="paint4_radial_2196_314" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(400 685) rotate(90) scale(172.665 979.661)">
+<stop stop-color="#22272F"/>
+<stop offset="1" stop-color="#16181C"/>
+</radialGradient>
+<radialGradient id="paint5_radial_2196_314" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(400 718.5) rotate(90) scale(107.5 788.991)">
+<stop stop-color="#2B333F"/>
+<stop offset="1" stop-color="#202328"/>
+</radialGradient>
+<radialGradient id="paint6_radial_2196_314" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(400 500) rotate(90) scale(48 1536)">
+<stop stop-color="#262B34"/>
+<stop offset="1" stop-color="#16181C"/>
+</radialGradient>
+<linearGradient id="paint7_linear_2196_314" x1="800" y1="1069.24" x2="847" y2="1069.24" gradientUnits="userSpaceOnUse">
+<stop offset="0.196215" stop-color="#292C33" stop-opacity="0"/>
+<stop offset="0.542613" stop-color="#2D323E"/>
+<stop offset="0.776951" stop-color="#32394A"/>
+<stop offset="0.839538" stop-color="#353E53" stop-opacity="0"/>
+</linearGradient>
+<clipPath id="clip0_2196_314">
+<rect width="800" height="826" fill="white"/>
+</clipPath>
+</defs>
+</svg>

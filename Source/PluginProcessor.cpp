@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "BinaryData.h"
+#include "UserDefaults.h"
 
 DuckPocketAudioProcessor::DuckPocketAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -24,6 +25,12 @@ DuckPocketAudioProcessor::DuckPocketAudioProcessor()
     mix=parameters.getRawParameterValue("mix");attack=parameters.getRawParameterValue("attack");legacyAttack=parameters.getRawParameterValue("legacyAttack");
     lookaheadChoice=parameters.getRawParameterValue("lookahead");attackMs=parameters.getRawParameterValue("attackMs");extendedAttack=parameters.getRawParameterValue("extendedAttack");
     sidechainNormalization=parameters.getRawParameterValue("scNormalize");
+    // Startup defaults only. A host-provided project state always wins later.
+    const auto defaults=pocket::UserDefaults::read();
+    auto initialise=[this](const char* id,float value){auto* parameter=parameters.getParameter(id);parameter->setValueNotifyingHost(parameter->convertTo0to1(value));};
+    initialise("lookahead",float(defaults.lookahead));
+    initialise("relativeDuration",defaults.percentage?1.f:0.f);
+    initialise("attackMs",juce::jmin(5.f,float(getLookaheadMs())));
     parameters.addParameterListener("lookahead",this);
     setLatencySamples(pocket::Engine::latencyForRate(preparedRate.load(),float(getLookaheadMs())));
 }
@@ -52,9 +59,16 @@ void DuckPocketAudioProcessor::selectLookahead(int index){
     auto& a=attackParameter();const float current=a.convertFrom0to1(a.getValue());
     if(current>values[index]){a.beginChangeGesture();a.setValueNotifyingHost(a.convertTo0to1(float(values[index])));a.endChangeGesture();}
     set("lookahead",float(index));
+    pocket::UserDefaults::setLookahead(index);
     if(auto* manager=juce::MessageManager::getInstanceWithoutCreating();manager&&manager->isThisTheMessageThread()){
         cancelPendingUpdate();handleAsyncUpdate();
     }
+}
+
+void DuckPocketAudioProcessor::selectDurationMode(bool percentage){
+    auto* parameter=parameters.getParameter("relativeDuration");
+    parameter->beginChangeGesture();parameter->setValueNotifyingHost(percentage?1.f:0.f);parameter->endChangeGesture();
+    pocket::UserDefaults::setPercentage(percentage);
 }
 
 static juce::NormalisableRange<float> logHzRange()
