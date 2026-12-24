@@ -20,8 +20,8 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-26
+    timeout-minutes: 10
     env:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -35,13 +35,8 @@ jobs:
           curl -fL https://github.com/juce-framework/JUCE/releases/download/8.0.4/juce-8.0.4-osx.zip -o juce.zip
           unzip -q juce.zip
 
-      - name: DSP regression tests
-        run: |
-          c++ -std=c++17 -O2 Tests/v10_test.cpp -o v10_test
-          ./v10_test
-
       - name: Configure universal build
-        run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_LICENSE_API_URL="$DUCK_LICENSE_API_URL" -DDUCK_METAL_PREVIEW=OFF -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
+        run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_LICENSE_API_URL="$DUCK_LICENSE_API_URL" -DDUCK_FORMATS="VST3;AAX;AU" -DDUCK_METAL_PREVIEW=OFF -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
 
       - name: Build VST3, AU, CLAP and AAX
         run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_AU DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest PocketUpdateTest
@@ -166,22 +161,24 @@ jobs:
 
   windows:
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download JUCE 8.0.4
-        shell: pwsh
+      - uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.4
+          path: JUCE
+          persist-credentials: false
+
+      - name: Build Windows x64 with Ninja
+        shell: cmd
         run: |
-          Invoke-WebRequest https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.4.zip -OutFile juce.zip
-          Expand-Archive juce.zip -DestinationPath juce-unpack
-          Move-Item juce-unpack/JUCE-8.0.4 JUCE
-
-      - name: Configure x64 build
-        run: cmake -S . -B build -A x64 -DDUCK_LICENSE_API_URL="$env:DUCK_LICENSE_API_URL" -DJUCE_DIR="${{ github.workspace }}/JUCE" -DDUCK_METAL_PREVIEW=OFF -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON
-
-      - name: Build VST3, AAX and DSP tests
-        run: cmake --build build --config Release --target DuckPocket_VST3 DuckPocket_AAX DuckPocket_CLAP PocketLicenseTest PocketV10Test PocketShortDurationTest Pocket_numerical Pocket_relative_duration Pocket_null Pocket_mix_attack Pocket_lookahead Pocket_normalization PocketProcessorTest PocketUITest PocketUpdateTest
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake -S . -B build -G "Ninja Multi-Config" -DJUCE_DIR="%GITHUB_WORKSPACE%/JUCE" -DDUCK_FORMATS="VST3;AAX" -DDUCK_LICENSE_API_URL="%DUCK_LICENSE_API_URL%" -DDUCK_METAL_PREVIEW=OFF -DDUCK_ENABLE_OPENGL=ON -DDUCK_BUILD_UI_TESTS=ON || exit /b 1
+          cmake --build build --config Release --parallel 4 || exit /b 1
 
       - name: Run all regression tests
         run: ctest --test-dir build -C Release --output-on-failure
