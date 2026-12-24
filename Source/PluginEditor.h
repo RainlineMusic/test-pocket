@@ -13,7 +13,7 @@
 class PocketLook final:public juce::LookAndFeel_V4 {
 public:
     juce::SharedResourcePointer<DuckGuiFonts> fonts;
-    PocketTheme theme=PocketTheme::Clip;
+    PocketTheme theme=PocketTheme::Graphite;
     juce::Font font(float height) const;
     juce::Font getPopupMenuFont() override {return font(15.f);}
     void applyMenuColours();

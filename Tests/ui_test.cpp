@@ -151,7 +151,8 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  if(glSmoke)std::cerr<<"GL_PROBE_PROCESSOR_READY\n";
  std::unique_ptr<DuckPocketAudioProcessorEditor> e(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));const bool native=argc>2&&juce::String(argv[2])=="--native";if(native){e->addToDesktop(juce::ComponentPeer::windowIsTemporary);e->setVisible(true);}if(!glSmoke)check(!DuckUiTestAccess::rangesVisible(*e),"fresh filter panel defaults closed");DuckUiTestAccess::collapse(*e,true);e->setSize(800,905);DuckUiTestAccess::settle(*e);
  if(!glSmoke){
-  check(savedTheme("")==PocketTheme::Clip&&savedTheme("solidDark")==PocketTheme::SolidDark&&savedTheme("amber")==PocketTheme::Amber&&savedTheme("neon")==PocketTheme::Neon,"theme preferences");
+  check(savedTheme("clip")==PocketTheme::Graphite&&savedTheme("graphite")==PocketTheme::Graphite,"Graphite preserves previous Clip selection");
+  check(savedTheme("")==PocketTheme::Graphite&&savedTheme("solidDark")==PocketTheme::SolidDark&&savedTheme("amber")==PocketTheme::Amber&&savedTheme("neon")==PocketTheme::Neon,"theme preferences");
   check(DuckUiTestAccess::inlineEdit(*e),"inline editing and invalid input");
   pocket::UserDefaults::setTheme("amber");
   pocket::UserDefaults::setGraphWindow(.5);
@@ -393,13 +394,17 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
 #if JUCE_WINDOWS
  check(DuckUiTestAccess::plots(*e)==std::array<std::uint64_t,2>{0,0},"Windows playback bypasses all CPU bloom buffers");
 #endif
- const PocketTheme themes[]{PocketTheme::Neon,PocketTheme::SolidDark,PocketTheme::Amber,PocketTheme::Clip};const char* names[]{"neon","dark","amber","clip"};
+ const PocketTheme themes[]{PocketTheme::Neon,PocketTheme::SolidDark,PocketTheme::Amber,PocketTheme::Graphite};const char* names[]{"neon","dark","amber","clip"};
  {
   auto fadeProcessor=std::make_unique<DuckPocketAudioProcessor>();
   std::unique_ptr<DuckPocketAudioProcessorEditor> fadeEditor(static_cast<DuckPocketAudioProcessorEditor*>(fadeProcessor->createEditor()));
   for(auto theme:themes){DuckUiTestAccess::theme(*fadeEditor,theme);check(DuckUiTestAccess::menuMatches(*fadeEditor),"theme applies to popup and selection");for(bool gain:{false,true}){
    const auto image=DuckUiTestAccess::ageFade(*fadeEditor,gain);std::uint64_t left=0,right=0;
    for(int y=0;y<107;++y)for(int x=50;x<150;++x){left+=image.getPixelAt(x,y).getAlpha();right+=image.getPixelAt(x+500,y).getAlpha();}
+   if(theme==PocketTheme::Graphite&&gain){
+    const auto fill=image.getPixelAt(600,25);
+    check(fill.getAlpha()>0&&fill.getRed()>fill.getGreen()+60,"Graphite reduction fill is red");
+   }
    check(left>0&&right>left*2,"both graph cores fade towards older data in every theme");
   }}
  }

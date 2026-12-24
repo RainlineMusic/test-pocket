@@ -1,19 +1,23 @@
 #pragma once
 #include <JuceHeader.h>
 #include <BinaryData.h>
-enum class PocketTheme { Neon, Amber, SolidDark, SolidWhite, Clip };
+enum class PocketTheme { Neon, Amber, SolidDark, SolidWhite, Graphite };
 inline PocketTheme savedTheme(const juce::String& name) {
     if(name=="neon")return PocketTheme::Neon;
     if(name=="amber")return PocketTheme::Amber;
     if(name=="solidDark" || name=="solidWhite")return PocketTheme::SolidDark;
-    return PocketTheme::Clip;
+    // The former "clip" preference and new installs both use Graphite.
+    return PocketTheme::Graphite;
 }
 struct PocketTokens {
     juce::Colour chassis,raised,glass,ink,muted,border,major,minor,key,out,neutral,brand;
+    static juce::Colour gainColour(PocketTheme theme){
+        return theme==PocketTheme::Graphite?juce::Colour(0xffef605b):forTheme(theme).out;
+    }
     static PocketTokens forTheme(PocketTheme theme){
         using C=juce::Colour;
         switch(theme){
-        case PocketTheme::Clip:return {C(0xff26272b),C(0xff414349),C(0xff1e1e21),C(0xffeff2f8),C(0xffb5bbc6),C(0xff484a50),C(0xff414349),C(0xff303135),C(0xffcf514e),C(0xffe7e8f1),C(0xffcdcfd4),C(0xffeff2f8)};
+        case PocketTheme::Graphite:return {C(0xff292a2e),C(0xff45464c),C(0xff27282b),C(0xffeff0f4),C(0xffcfd0d4),C(0xff505157),C(0xff65676b),C(0xff36373b),C(0xffe6d3a6),C(0xfff6f7fa),C(0xfffafafd),C(0xffe5e6ea)};
         case PocketTheme::Neon:return {C(0xff10161d),C(0xff1c2530),C(0xff0b1118),C(0xffe5eaf0),C(0xffa8b2bf),C(0xff36404d),C(0xff394957),C(0xff24313e),C(0xff63ccd6),C(0xffbca1f3),C(0xffb7c0cd),C(0xffe5bb68)};
 
         case PocketTheme::Amber:return {C(0xff211c17),C(0xff302820),C(0xff171410),C(0xffeee4d8),C(0xffbdb0a1),C(0xff514538),C(0xff514739),C(0xff342d25),C(0xffcfa96d),C(0xffe78555),C(0xffbeb2a4),C(0xffc6ad78)};
