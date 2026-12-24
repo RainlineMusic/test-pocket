@@ -103,7 +103,7 @@ if(DUCK_BUILD_UI_TESTS)
  # JUCE modules carry INTERFACE_SOURCES. Linking those targets to every
  # console app recompiles all of JUCE four times. Build one test runtime,
  # keeping the executables (and their process-local test hooks) separate.
- add_library(DuckTestRuntime STATIC)
+ add_library(DuckTestRuntime OBJECT)
  target_link_libraries(DuckTestRuntime PRIVATE DuckPocket juce::juce_audio_utils juce::juce_cryptography)
  if(DUCK_ENABLE_OPENGL)
   target_link_libraries(DuckTestRuntime PRIVATE juce::juce_opengl)
@@ -113,7 +113,10 @@ if(DUCK_BUILD_UI_TESTS)
  function(duck_link_test app)
   add_dependencies(${app} DuckPocket)
   set_target_properties(${app} PROPERTIES LINKER_LANGUAGE CXX)
-  target_link_libraries(${app} PRIVATE DuckPocket DuckTestRuntime)
+  # Resolve the console JUCE objects before pulling the plug-in archive.
+  # A second static archive would pull two versions of juce_events when
+  # the UI pump needs runDispatchLoopUntil (disabled in the plug-in).
+  target_link_libraries(${app} PRIVATE DuckTestRuntime DuckPocket)
   target_include_directories(${app} PRIVATE "$<TARGET_PROPERTY:DuckTestRuntime,INCLUDE_DIRECTORIES>")
   target_compile_definitions(${app} PRIVATE "$<TARGET_PROPERTY:DuckTestRuntime,COMPILE_DEFINITIONS>")
  endfunction()
