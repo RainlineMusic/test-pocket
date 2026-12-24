@@ -16,6 +16,7 @@ public:
             button->getProperties().set("pocket.activationScale", 1.f);
             button->setWantsKeyboardFocus(true);
         }
+        download.getProperties().set("action",true);
         download.onClick = [this] { choose(pocket::updates::Action::download); };
         later.onClick = [this] { choose(pocket::updates::Action::later); };
         never.onClick = [this] { choose(pocket::updates::Action::never); };

@@ -62,7 +62,7 @@ void InlineSlider::edit(){
     field.setColour(juce::TextEditor::highlightedTextColourId,t.ink);
     field.setBounds(valueArea());
     field.setFont(style.font(field.getHeight()*.65f));
-    field.setText(juce::String(getValue()*(balancePercent?100.:1.),getInterval()>=1.?0:1),false);
+    field.setText(juce::String(getValue()*(balancePercent?100.:1.),getInterval()>=1.?0:getInterval()<.099&&!balancePercent?2:1),false);
     field.setVisible(true);
     if(isShowing())field.grabKeyboardFocus();
     field.selectAll();
@@ -234,8 +234,8 @@ void ModernDial::paint(juce::Graphics& g){
             bg.fillEllipse(face);
             bg.setColour(t.border);bg.drawEllipse(face,.8f);
         }else if(look.theme==PocketTheme::SolidDark){
-            static const auto large=juce::ImageFileFormat::loadFrom(BinaryData::DialLarge_png,BinaryData::DialLarge_pngSize);
-            static const auto small=juce::ImageFileFormat::loadFrom(BinaryData::DialSmall_png,BinaryData::DialSmall_pngSize);
+            static const auto large=juce::SoftwareImageType().convert(juce::ImageFileFormat::loadFrom(BinaryData::DialLarge_png,BinaryData::DialLarge_pngSize));
+            static const auto small=juce::SoftwareImageType().convert(juce::ImageFileFormat::loadFrom(BinaryData::DialSmall_png,BinaryData::DialSmall_pngSize));
             bg.setImageResamplingQuality(juce::Graphics::highResamplingQuality);bg.drawImage(compact?small:large,{0,0,designWidth,designHeight},juce::RectanglePlacement::stretchToFit);
             // Cool, deeper material grade is cached with the SVG-derived body.
             bg.setGradientFill(juce::ColourGradient(juce::Colour(0xff142837).withAlpha(.16f),centre.x-radius,centre.y-radius,juce::Colour(0xff020b13).withAlpha(.40f),centre.x+radius,centre.y+radius,false));
@@ -290,7 +290,7 @@ void ModernDial::paint(juce::Graphics& g){
 
 DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioProcessor& p):AudioProcessorEditor(&p),audioProcessor(p){
     juce::PropertiesFile::Options o;o.applicationName="DuckPocket";o.filenameSuffix="settings";o.folderName="RainlineMusic";o.osxLibrarySubFolder="Application Support";preferences=std::make_unique<juce::PropertiesFile>(o);
-    setTheme(savedTheme(preferences->getValue("duckPocket.ui.theme",preferences->getValue("phasePocket.ui.theme",""))),false);
+    setTheme(savedTheme(pocket::UserDefaults::theme(preferences->getValue("duckPocket.ui.theme",preferences->getValue("phasePocket.ui.theme","")))),false);
     gainWindow=pocket::UserDefaults::graphWindow(preferences->getDoubleValue("duckPocket.ui.graphWindow",preferences->getDoubleValue("duckPocket.ui.gainWindow",1.)));scopeWindow=gainWindow;
     setLookAndFeel(&look);setOpaque(true);setResizable(true,true);
     for(auto* c:std::initializer_list<juce::Component*>{&influence,&duration,&attack,&outputGain,&sidechainRange,&processingRange,&midSide,&settingsButton,&bypassButton,&freezeButton,&expandButton,&listenButton})addAndMakeVisible(c);
@@ -425,7 +425,12 @@ void DuckPocketAudioProcessorEditor::importLicense(const juce::File& file){
 
 void DuckPocketAudioProcessorEditor::saveSize(){if(!ready||!preferences)return;audioProcessor.editorWidth.store(getWidth());preferences->setValue("duckPocket.ui.compactWidth",getWidth());preferences->saveIfNeeded();resizeStamp=0;}
 void DuckPocketAudioProcessorEditor::invalidateChrome(){chromeValid=false;activationBackdropDirty=true;repaint();}
-void DuckPocketAudioProcessorEditor::setTheme(PocketTheme t,bool persist){if(t==PocketTheme::SolidWhite)t=PocketTheme::SolidDark;look.theme=t;look.applyMenuColours();updateLink.setColour(juce::HyperlinkButton::textColourId,look.tokens().out);if(persist&&preferences){preferences->setValue("duckPocket.ui.theme",t==PocketTheme::Neon?"neon":(t==PocketTheme::Amber?"amber":(t==PocketTheme::SolidDark?"solidDark":"clip")));preferences->saveIfNeeded();}chromeValid=false;for(auto& layer:softwarePlots)layer.reset();
+void DuckPocketAudioProcessorEditor::setTheme(PocketTheme t,bool persist){if(t==PocketTheme::SolidWhite)t=PocketTheme::SolidDark;look.theme=t;look.applyMenuColours();updateLink.setColour(juce::HyperlinkButton::textColourId,look.tokens().out);
+    if(persist){
+        const auto* name=t==PocketTheme::Neon?"neon":t==PocketTheme::Amber?"amber":t==PocketTheme::SolidDark?"solidDark":"clip";
+        pocket::UserDefaults::setTheme(name);
+    }
+    chromeValid=false;for(auto& layer:softwarePlots)layer.reset();
     const auto tokens=look.tokens();
     traceFades={traceFade(tokens.out.withAlpha(.43f)),traceFade(tokens.out.brighter(.35f)),
                 traceFade(tokens.out.brighter(.18f).withAlpha(.65f)),traceFade(tokens.out.brighter(.35f)),
@@ -988,7 +993,7 @@ void DuckPocketAudioProcessorEditor::frameTick(){
     trialStartButton.setVisible(trialActivation&&!audioProcessor.trialStarted());
     trialStartButton.setEnabled(!audioProcessor.trialBusy()&&!audioProcessor.trialExpired()&&!audioProcessor.trialStarted()&&trialAgreement.getToggleState());
     activationCloseButton.setVisible(activationOverride&&audioProcessor.isActivated());
-    {const auto message=trialActivation?audioProcessor.trialMessage():audioProcessor.onlineActivationMessage();if(message.isNotEmpty()&&message!=lastOnlineMessage){lastOnlineMessage=message;activationStatus.setText(message,juce::sendNotificationSync);}}
+    {const auto message=trialActivation?audioProcessor.trialMessage():audioProcessor.onlineActivationMessage();if(!offlineActivation&&message.isNotEmpty()&&message!=lastOnlineMessage){lastOnlineMessage=message;activationStatus.setText(message,juce::sendNotificationSync);}}
     if(showActivation){
         if(activationBackdropDirty&&(resizeStamp==0||juce::Time::getMillisecondCounterHiRes()-resizeStamp>100))captureActivationBackdrop();
         PocketTrace discard;while(audioProcessor.popTrace(discard)){}

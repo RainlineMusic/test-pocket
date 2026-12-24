@@ -12,6 +12,12 @@ struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p,b
 #include <windows.h>
 #endif
 struct DuckUiTestAccess {
+ static bool menuMatches(DuckPocketAudioProcessorEditor& e){
+    auto t=e.look.tokens();
+    return e.look.findColour(juce::PopupMenu::backgroundColourId)==t.chassis
+        &&e.look.findColour(juce::PopupMenu::highlightedBackgroundColourId)==t.raised
+        &&e.look.findColour(juce::PopupMenu::textColourId)==t.ink;
+ }
  static bool inlineEdit(DuckPocketAudioProcessorEditor& e){
     auto& dial=e.midSide;
     dial.edit();dial.field.setText("-42%",false);dial.commit();
@@ -147,6 +153,10 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  if(!glSmoke){
   check(savedTheme("")==PocketTheme::Clip&&savedTheme("solidDark")==PocketTheme::SolidDark&&savedTheme("amber")==PocketTheme::Amber&&savedTheme("neon")==PocketTheme::Neon,"theme preferences");
   check(DuckUiTestAccess::inlineEdit(*e),"inline editing and invalid input");
+  pocket::UserDefaults::setTheme("amber");
+  pocket::UserDefaults::setGraphWindow(.5);
+  check(pocket::UserDefaults::theme("clip")=="amber","graph changes preserve saved theme");
+  pocket::UserDefaults::setTheme("clip");
   DuckUiTestAccess::window(*e,.25);
   auto otherProcessor=std::make_unique<DuckPocketAudioProcessor>();
   std::unique_ptr<DuckPocketAudioProcessorEditor> otherEditor(static_cast<DuckPocketAudioProcessorEditor*>(otherProcessor->createEditor()));
@@ -377,7 +387,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  {
   auto fadeProcessor=std::make_unique<DuckPocketAudioProcessor>();
   std::unique_ptr<DuckPocketAudioProcessorEditor> fadeEditor(static_cast<DuckPocketAudioProcessorEditor*>(fadeProcessor->createEditor()));
-  for(auto theme:themes){DuckUiTestAccess::theme(*fadeEditor,theme);for(bool gain:{false,true}){
+  for(auto theme:themes){DuckUiTestAccess::theme(*fadeEditor,theme);check(DuckUiTestAccess::menuMatches(*fadeEditor),"theme applies to popup and selection");for(bool gain:{false,true}){
    const auto image=DuckUiTestAccess::ageFade(*fadeEditor,gain);std::uint64_t left=0,right=0;
    for(int y=0;y<107;++y)for(int x=50;x<150;++x){left+=image.getPixelAt(x,y).getAlpha();right+=image.getPixelAt(x+500,y).getAlpha();}
    check(left>0&&right>left*2,"both graph cores fade towards older data in every theme");

@@ -20,6 +20,12 @@ struct UserDefaults {
         v.percentage=file.getBoolValue("percentageDuration",true);
         v.graph=validGraph(file.getDoubleValue("graphWindow",legacyGraph));return v;
     }
+    static juce::String theme(const juce::String& legacy){
+        const juce::ScopedLock guard(mutex());
+        juce::PropertiesFile file(options());
+        return file.getValue("theme",legacy);
+    }
+    static void setTheme(const juce::String& name){write("theme",name);}
     static double graphWindow(double legacyGraph=1.){return read(legacyGraph).graph;}
     static void setLookahead(int value){write("lookahead",juce::jlimit(0,3,value));}
     static void setPercentage(bool value){write("percentageDuration",value);}

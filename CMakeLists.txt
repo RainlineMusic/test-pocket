@@ -135,6 +135,7 @@ foreach(format VST3 AAX AU)
   add_custom_command(TARGET DuckPocket_${format} POST_BUILD
    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:DuckPocket_${format}>/../Resources"
    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/Inter-OFL.txt" "$<TARGET_FILE_DIR:DuckPocket_${format}>/../Resources/Inter-OFL.txt"
+   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Licenses/Geist-OFL.txt" "$<TARGET_FILE_DIR:DuckPocket_${format}>/../Resources/Geist-OFL.txt"
    VERBATIM)
  endif()
 endforeach()
