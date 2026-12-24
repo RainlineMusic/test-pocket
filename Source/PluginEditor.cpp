@@ -384,7 +384,6 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
     });
 }
 DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){
-    ready=false;
     vblank.reset();
     updatePanel.onChoice=nullptr;
     updateLink.onClick=nullptr;
