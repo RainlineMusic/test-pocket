@@ -76,7 +76,12 @@ if(MSVC)
 else()
  target_compile_options(DuckPocket PRIVATE -finput-charset=UTF-8 -fexec-charset=UTF-8)
 endif()
-target_link_libraries(DuckPocket PRIVATE juce::juce_cryptography juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+target_link_libraries(DuckPocket PRIVATE juce::juce_cryptography juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+# Avoid running whole-program optimization for every universal test binary
+# in the Metal preview. Keep normal Release optimization and shipping LTO.
+if(NOT DUCK_METAL_PREVIEW)
+ target_link_libraries(DuckPocket PUBLIC juce::juce_recommended_lto_flags)
+endif()
 add_executable(PocketV10Test Tests/v10_test.cpp)
 add_executable(PocketShortDurationTest Tests/short_duration_test.cpp)
 if(MSVC)
