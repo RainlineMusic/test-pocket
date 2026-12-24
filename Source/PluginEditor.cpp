@@ -6,7 +6,9 @@
 
 namespace {
 juce::Font clipFont(float height){
-    static auto face=juce::Typeface::createSystemTypefaceFor(geistData,sizeof(geistData));
+    juce::SharedResourcePointer<DuckGuiFonts> fonts;
+    auto& face=fonts->geist;
+    if(!face)face=juce::Typeface::createSystemTypefaceFor(geistData,sizeof(geistData));
     return face?juce::Font(juce::FontOptions(face).withHeight(height)):pocketFont(height);
 }
 }
@@ -381,7 +383,14 @@ DuckPocketAudioProcessorEditor::DuckPocketAudioProcessorEditor(DuckPocketAudioPr
         frameTick();
     });
 }
-DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){audioProcessor.updateService().closeEditor(updateView);updatePanel.onChoice=nullptr;licenseChooser.reset();vblank.reset();
+DuckPocketAudioProcessorEditor::~DuckPocketAudioProcessorEditor(){
+    ready=false;
+    vblank.reset();
+    updatePanel.onChoice=nullptr;
+    updateLink.onClick=nullptr;
+    activationStatus.onTextChange=nullptr;
+    audioProcessor.updateService().closeEditor(updateView);
+    licenseChooser.reset();
 #if DUCK_ENABLE_OPENGL
     if(glowRenderer){glowRenderer->stop();}
     glowRenderer.reset();

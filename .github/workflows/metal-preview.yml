@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   metal:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: macos-26
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +38,7 @@ jobs:
           mkdir preview
           for p in build/DuckPocket_artefacts/Release/{AU,VST3,CLAP,AAX}/Duck\ Pocket.{component,vst3,clap,aaxplugin}; do
             [[ -d "$p" ]] || continue
+            lipo "$p/Contents/MacOS/Duck Pocket" -verify_arch arm64 x86_64
             codesign --force --deep --sign - "$p"
             codesign --verify --deep --strict "$p"
             ditto "$p" "preview/$(basename "$p")"

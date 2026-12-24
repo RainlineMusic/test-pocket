@@ -22,9 +22,14 @@ struct PocketTokens {
         }
     }
 };
+// Release native font resources with the last GUI owner, before module unload.
+struct DuckGuiFonts {
+    juce::Typeface::Ptr sans=juce::Typeface::createSystemTypefaceFor(BinaryData::InterRegular_ttf,BinaryData::InterRegular_ttfSize);
+    juce::Typeface::Ptr strong=juce::Typeface::createSystemTypefaceFor(BinaryData::InterMedium_ttf,BinaryData::InterMedium_ttfSize);
+    juce::Typeface::Ptr geist;
+};
 inline juce::Font pocketFont(float size,bool mono=false,bool medium=false){
     juce::ignoreUnused(mono);
-    static auto sans=juce::Typeface::createSystemTypefaceFor(BinaryData::InterRegular_ttf,BinaryData::InterRegular_ttfSize);
-    static auto strong=juce::Typeface::createSystemTypefaceFor(BinaryData::InterMedium_ttf,BinaryData::InterMedium_ttfSize);
-    return juce::Font(juce::FontOptions(medium?strong:sans).withHeight(juce::jmax(11.f,size)));
+    juce::SharedResourcePointer<DuckGuiFonts> fonts;
+    return juce::Font(juce::FontOptions(medium?fonts->strong:fonts->sans).withHeight(juce::jmax(11.f,size)));
 }
