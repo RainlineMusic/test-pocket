@@ -3,6 +3,12 @@ on:
   push:
     branches: [experiment/duck-classic-metal]
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: macOS runner (use the alternate if the default queue stalls)
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   metal:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
