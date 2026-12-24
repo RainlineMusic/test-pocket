@@ -2,6 +2,12 @@ name: Build Duck Pocket macOS and Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: macOS runner (use the alternate if the default queue stalls)
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26]
   push:
     branches: [feature/duck-classic-juce8, main, Release-1.0, feature/v1.0.0-duck-pocket, feature/duck-ui-percent-duration, feature/duck-license-sidechain]
   pull_request:
@@ -20,7 +26,7 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac_runner || 'macos-15' }}
     timeout-minutes: 10
     env:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
