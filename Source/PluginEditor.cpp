@@ -286,7 +286,7 @@ void ModernDial::paint(juce::Graphics& g){
     const auto value=displayedValue();
     g.setFont(look.font(valueTextHeight(value)/factor));g.setColour(t.ink);
     g.drawText(value,juce::Rectangle<float>{centre.x-faceRadius,centre.y-(compact?15.f:19.f),2*faceRadius,compact?25.f:35.f},juce::Justification::centred);
-    const auto detail=unit=="balance"?balanceLabel():(unit=="dB"?juce::String("dB"):(isAutoValue()?juce::String("AUTO"):subtitle));
+    const auto detail=displayedDetail();
     g.setFont(look.font(compact?11.f:13.f));g.setColour(t.muted);g.drawText(detail,juce::Rectangle<float>{centre.x-faceRadius,centre.y+(compact?8.f:17.f),2*faceRadius,20.f},juce::Justification::centred);
 }
 

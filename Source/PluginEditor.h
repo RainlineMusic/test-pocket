@@ -115,6 +115,12 @@ public:
         return juce::String(getValue(),title=="Influence"?1:0)+(unit=="%"?"%":" ms");
     }
     juce::String balanceLabel() const {return getValue()<-.0001?"mid":(getValue()>.0001?"side":"M/S");}
+    juce::String displayedDetail() const {
+        if(unit=="balance")return balanceLabel();
+        if(unit=="dB")return "dB";
+        if(isAutoValue())return unit=="%" ? juce::String("AUTO") : juce::String("Key length");
+        return subtitle;
+    }
     void setDurationMode(bool relative){cancelEntry();unit=relative?"%":"ms";subtitle=relative?"Key length":"Legacy length";repaint();}
 private:
     PocketLook& look;
