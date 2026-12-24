@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
-#include "DesignerGeometry.h"
-#include "defaults_fixture.h"
 #include <iostream>
+#include "defaults_fixture.h"
+#include "update_fixture.h"
 #include "trial_tests.h"
 struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p,bool active=true){p.license->active.store(active);}
  static auto& trial(DuckPocketAudioProcessor& p){return rainlinetrial::StateTestAccess::state(*p.license);}};
@@ -12,10 +12,20 @@ struct DuckLicenseTestAccess {static void activate(DuckPocketAudioProcessor& p,b
 #include <windows.h>
 #endif
 struct DuckUiTestAccess {
+ static bool inlineEdit(DuckPocketAudioProcessorEditor& e){
+    auto& dial=e.midSide;
+    dial.edit();dial.field.setText("-42%",false);dial.commit();
+    if(std::abs(dial.getValue()+.42)>.001||dial.field.isVisible())return false;
+    dial.edit();dial.field.setText("bad",false);dial.commit();
+    if(!dial.field.isVisible()||std::abs(dial.getValue()+.42)>.001)return false;
+    dial.cancelEntry();dial.setValue(0.,juce::sendNotificationSync);
+    e.outputGain.edit();e.outputGain.field.setText("-2,5 dB",false);e.outputGain.commit();
+    const bool ok=std::abs(e.outputGain.getValue()+2.5)<.01;
+    e.outputGain.setValue(0.,juce::sendNotificationSync);return ok;
+ }
  static void showUpdate(DuckPocketAudioProcessorEditor& e,const juce::String& version){
   DuckUpdateTestAccess::setNotice(e.updateView,version);e.setVisible(true);
-  if(e.getPeer())e.syncUpdateNotice();
-  else{e.updatePanel.setVersion(version);e.updatePanel.setVisible(true);e.updatePanel.toFront(false);} // offscreen component capture has no showing OS peer
+  e.updateLink.onClick();
  }
  static bool updateShown(DuckPocketAudioProcessorEditor& e){return e.updatePanel.isVisible();}
  static bool updateFits(DuckPocketAudioProcessorEditor& e){
@@ -24,19 +34,13 @@ struct DuckUiTestAccess {
  }
  static void dismissUpdate(DuckPocketAudioProcessorEditor& e){e.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));}
 
+ static bool activationCloseShown(DuckPocketAudioProcessorEditor& e){return e.activationCloseButton.isVisible();}
+ static double window(DuckPocketAudioProcessorEditor& e){return e.gainWindow;}
+ static void window(DuckPocketAudioProcessorEditor& e,double seconds){e.setHistoryWindow(seconds);}
 #if JUCE_WINDOWS
  static void renderer(DuckPocketAudioProcessorEditor& e,const juce::String& name){e.setWindowsRenderer(name,false);}
  static std::uint64_t nativeCaches(DuckPocketAudioProcessorEditor& e){return e.nativeChromeBuildCount;}
 #endif
- static bool activationCloseShown(DuckPocketAudioProcessorEditor& e){return e.activationCloseButton.isVisible();}
- static bool nativeBypassMask(DuckPocketAudioProcessorEditor& e){
-  const auto mask=e.bypassBlurRegions();
-  auto point=[&](float x,float y){return e.scaled(x,y,1,1).getCentre();};
-  return e.blurArea==e.getLocalBounds()&&mask.containsPoint(point(400,10))&&mask.containsPoint(point(400,200))&&mask.containsPoint(e.outputGain.getBounds().getCentre())&&mask.containsPoint(e.freezeButton.getBounds().getCentre())&&!mask.containsPoint(point(50,20))&&!mask.containsPoint(e.settingsButton.getBounds().getCentre())&&!mask.containsPoint(e.bypassButton.getBounds().getCentre());
- }
- static bool rivetsFit(DuckPocketAudioProcessorEditor& e){
-  return e.influence.getBounds().contains(e.scaled(178.8f,42,1,1).getCentre())&&e.duration.getBounds().contains(e.scaled(621.8f,42,1,1).getCentre());
- }
  static bool activationShown(DuckPocketAudioProcessorEditor& e){return e.activationPanel.isVisible();}
  static bool activationInstructionRetained(DuckPocketAudioProcessorEditor& e){return e.activationMessage.getText()=="Enter the license key from your purchase email."&&e.activationStatus.getText().isNotEmpty()&&e.activationStatus.getY()>=e.activationMessage.getBottom();}
  static juce::Image activationBackdrop(DuckPocketAudioProcessorEditor& e){return e.activationPanel.backdrop;}
@@ -70,28 +74,21 @@ struct DuckUiTestAccess {
  static void invalidKey(DuckPocketAudioProcessorEditor& e){e.licenseInput.setText("invalid");e.activateButton.onClick();}
  static void audition(DuckPocketAudioProcessorEditor& e){e.listenButton.onClick();}
  static void theme(DuckPocketAudioProcessorEditor& e,PocketTheme t){e.setTheme(t,false);}
- static double window(DuckPocketAudioProcessorEditor& e){return e.gainWindow;}
- static void window(DuckPocketAudioProcessorEditor& e,double seconds){e.setHistoryWindow(seconds);}
  static juce::Image ageFade(DuckPocketAudioProcessorEditor& e,bool gain){
   e.gainWindow=e.scopeWindow=1.;e.gainFrozen=e.scopeFrozen=false;e.gainResume=e.scopeResume=0.;
   e.filled=e.cursor=2400;e.displayTime=1.;
   for(int i=0;i<2400;++i){auto& v=e.history[size_t(i)];v.time=double(i)/2400.;v.gain=.5f;v.outLo=v.keyLo=-.5f;v.outHi=v.keyHi=.5f;}
   juce::Image image(juce::Image::ARGB,700,107,true,juce::SoftwareImageType());
-  juce::Graphics g(image);const float y=gain?339.f:526.f;g.addTransform(juce::AffineTransform::translation(-50.f,-y-27.f));e.graph(g,{32,y,752,160},gain);return image;
+  juce::Graphics g(image);const float y=gain?396.f:583.f;g.addTransform(juce::AffineTransform::translation(-50.f,-y-27.f));e.graph(g,{32,y,752,160},gain);return image;
  }
  static HeaderValue& header(DuckPocketAudioProcessorEditor& e,bool output){return output?e.outputGain:e.mix;}
  static ModernDial& attack(DuckPocketAudioProcessorEditor& e){return e.attack;}
  static ModernDial& balance(DuckPocketAudioProcessorEditor& e){return e.midSide;}
  static bool layout(DuckPocketAudioProcessorEditor& e){
   const auto bounds=e.getLocalBounds();
-  const juce::Component* controls[]{&e.influence,&e.duration,&e.attack,&e.outputGain,&e.mix,&e.midSide,&e.sidechainRange,&e.processingRange,&e.settingsButton,&e.bypassButton,&e.freezeButton,&e.listenButton};
-  const char* names[]{"Influence","Duration","Attack","Output","Mix","M/S","Sidechain filter","Processing range","Settings","Bypass","Freeze","Listen"};
-  for(size_t i=0;i<std::size(controls);++i)if(controls[i]->isVisible()&&!bounds.contains(controls[i]->getBounds())){
-   std::cerr<<"outside editor: "<<names[i]<<" "<<controls[i]->getBounds().toString()<<" editor="<<bounds.toString()<<"\n";return false;
-  }
-  for(size_t i=0;i<std::size(controls);++i)for(size_t j=i+1;j<std::size(controls);++j)if(controls[i]->isVisible()&&controls[j]->isVisible()&&controls[i]->getBounds().intersects(controls[j]->getBounds())){
-   std::cerr<<"overlap: "<<names[i]<<" "<<controls[i]->getBounds().toString()<<" and "<<names[j]<<" "<<controls[j]->getBounds().toString()<<" editor="<<bounds.toString()<<"\n";return false;
-  }
+  const juce::Component* controls[]{&e.influence,&e.duration,&e.attack,&e.outputGain,&e.mix,&e.midSide,&e.sidechainRange,&e.processingRange,&e.settingsButton,&e.bypassButton,&e.freezeButton};
+  for(auto* c:controls)if(c->isVisible()&&!bounds.contains(c->getBounds()))return false;
+  for(size_t i=0;i<11;++i)for(size_t j=i+1;j<11;++j)if(controls[i]->getBounds().intersects(controls[j]->getBounds()))return false;
   return e.gainArea.getWidth()==e.scopeArea.getWidth()&&e.gainArea.getHeight()==e.scopeArea.getHeight();
  }
  static void freeze(DuckPocketAudioProcessorEditor& e){e.freezeButton.triggerClick();}
@@ -102,7 +99,7 @@ struct DuckUiTestAccess {
  static bool rangesVisible(DuckPocketAudioProcessorEditor& e){return e.sidechainRange.isVisible()&&e.processingRange.isVisible();}
  static bool scopeHasSignal(DuckPocketAudioProcessorEditor& e){
   juce::Image core(juce::Image::ARGB,700,107,true,juce::SoftwareImageType());
-  {juce::Graphics g(core);g.addTransform(juce::AffineTransform::translation(-50.f,-553.f));e.graph(g,{32,526,752,160},false);}
+  {juce::Graphics g(core);g.addTransform(juce::AffineTransform::translation(-50.f,-610.f));e.graph(g,{32,583,752,160},false);}
   juce::Image::BitmapData data(core,juce::Image::BitmapData::readOnly);
   for(int y=0;y<data.height;++y)for(int x=0;x<data.width;++x)if(data.getPixelColour(x,y).getAlpha()>0)return true;return false;
  }
@@ -113,7 +110,6 @@ struct DuckUiTestAccess {
  static std::uint64_t paints(DuckPocketAudioProcessorEditor& e){return e.paintCount;}
  static bool widthResizePending(DuckPocketAudioProcessorEditor& e){return !e.chromeValid&&e.resizeStamp>0;}
  static std::uint64_t caches(DuckPocketAudioProcessorEditor& e){return e.chromeBuildCount;}
- static std::uint64_t iconCaches(DuckPocketAudioProcessorEditor& e){std::uint64_t count=0;for(const auto& cache:e.look.buttonIcons)count+=cache.builds;return count;}
 #if DUCK_ENABLE_OPENGL
  static void gl(DuckPocketAudioProcessorEditor& e,bool enabled){e.setOpenGL(enabled,false);}
  static void simulateFailedGl(DuckPocketAudioProcessorEditor& e){e.setOpaque(false);e.glowRenderer=std::make_unique<PocketGlowRenderer>();e.glowRenderer->ready.store(false);e.glowRenderer->presented.store(true);e.glowRenderer->failed.store(true);e.signalPeak=e.currentReduction=0;}
@@ -147,8 +143,10 @@ static void CALLBACK heartbeat(HWND,UINT,UINT_PTR,DWORD){
 int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=="--gl-smoke";if(glSmoke)std::cerr<<"GL_PROBE_START\n";juce::ScopedJuceInitialiser_GUI init;ScopedDefaultSettings startupDefaults;if(glSmoke)std::cerr<<"GL_PROBE_GUI_READY\n";const juce::File output(glSmoke?juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("duck-gl-smoke"):juce::File(argc>1?argv[1]:"screenshots"));if(!glSmoke)output.createDirectory();
  DuckPocketAudioProcessor p;DuckLicenseTestAccess::activate(p);p.setRateAndBufferSizeDetails(48000,64);p.prepareToPlay(48000,64);
  if(glSmoke)std::cerr<<"GL_PROBE_PROCESSOR_READY\n";
- std::unique_ptr<DuckPocketAudioProcessorEditor> e(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));const bool native=argc>2&&juce::String(argv[2])=="--native";if(native){e->addToDesktop(juce::ComponentPeer::windowIsTemporary);e->setVisible(true);}if(!glSmoke)check(!DuckUiTestAccess::rangesVisible(*e),"fresh filter panel defaults closed");DuckUiTestAccess::collapse(*e,true);e->setSize(800,826);DuckUiTestAccess::settle(*e);
+ std::unique_ptr<DuckPocketAudioProcessorEditor> e(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));const bool native=argc>2&&juce::String(argv[2])=="--native";if(native){e->addToDesktop(juce::ComponentPeer::windowIsTemporary);e->setVisible(true);}if(!glSmoke)check(!DuckUiTestAccess::rangesVisible(*e),"fresh filter panel defaults closed");DuckUiTestAccess::collapse(*e,true);e->setSize(800,905);DuckUiTestAccess::settle(*e);
  if(!glSmoke){
+  check(savedTheme("")==PocketTheme::Clip&&savedTheme("solidDark")==PocketTheme::SolidDark&&savedTheme("amber")==PocketTheme::Amber&&savedTheme("neon")==PocketTheme::Neon,"theme preferences");
+  check(DuckUiTestAccess::inlineEdit(*e),"inline editing and invalid input");
   DuckUiTestAccess::window(*e,.25);
   auto otherProcessor=std::make_unique<DuckPocketAudioProcessor>();
   std::unique_ptr<DuckPocketAudioProcessorEditor> otherEditor(static_cast<DuckPocketAudioProcessorEditor*>(otherProcessor->createEditor()));
@@ -162,8 +160,6 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  if(!glSmoke){
   DuckLicenseTestAccess::activate(p,false);DuckUiTestAccess::tick(*e);check(DuckUiTestAccess::activationShown(*e),"activation overlay shown without license");
   check(!DuckUiTestAccess::activationCloseShown(*e),"first activation cannot be dismissed");
-  check(DuckUiTestAccess::nativeBypassMask(*e),"bypass includes the top centre and preserves only logo/settings/power");
-  check(DuckUiTestAccess::rivetsFit(*e),"large dial top rivets fit component bounds");
   const auto backdrop=DuckUiTestAccess::activationBackdrop(*e);check(backdrop.isValid()&&DuckUiTestAccess::activationControlsFit(*e),"centered activation card and cached background");
   DuckUiTestAccess::tick(*e);check(backdrop==DuckUiTestAccess::activationBackdrop(*e),"idle activation reuses the blurred image");
   DuckUiTestAccess::invalidKey(*e);check(!p.isActivated()&&DuckUiTestAccess::activationShown(*e),"invalid key keeps overlay and audio locked");
@@ -174,15 +170,15 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
   check(pocket::canonicalDeviceCode(DuckUiTestAccess::deviceCode(*e))==p.licenseDeviceCode(),"offline shows the current device code");
   DuckUiTestAccess::invalidFile(*e);check(!p.isActivated()&&DuckUiTestAccess::activationShown(*e),"invalid dropped file stays locked");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-offline.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"offline activation capture");}
-  e->setSize(400,413);DuckUiTestAccess::activationMode(*e,true);
+  e->setSize(400,453);DuckUiTestAccess::activationMode(*e,true);
   check(DuckUiTestAccess::activationControlsFit(*e),"offline controls fit the smallest plugin window");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-offline-compact.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"compact offline activation capture");}
-  e->setSize(800,826);check(DuckUiTestAccess::trialMode(*e),"trial agreement gates activation and controls fit");
+  e->setSize(800,905);check(DuckUiTestAccess::trialMode(*e),"trial agreement gates activation and controls fit");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"trial activation capture");}
-  e->setSize(400,413);check(DuckUiTestAccess::trialMode(*e),"trial controls fit compact window");
+  e->setSize(400,453);check(DuckUiTestAccess::trialMode(*e),"trial controls fit compact window");
   {auto capture=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);auto file=output.getChildFile("activation-trial-compact.png").createOutputStream();check(file&&juce::PNGImageFormat().writeImageToStream(capture,*file),"compact trial activation capture");}
   check(DuckUiTestAccess::trialUpgrade(*e),"active trial upgrade, return, expiry and paid states");
-  e->setSize(800,826);DuckUiTestAccess::activationMode(*e,false);
+  e->setSize(800,905);DuckUiTestAccess::activationMode(*e,false);
   DuckLicenseTestAccess::activate(p);DuckUiTestAccess::tick(*e);check(!DuckUiTestAccess::activationShown(*e),"activation shared with open editor");
   p.listenSidechain.store(true);DuckUiTestAccess::collapse(*e,false);check(!p.listenSidechain.load(),"collapse stops audition");DuckUiTestAccess::collapse(*e,true);
  }
@@ -192,7 +188,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
 #if JUCE_WINDOWS
   const double start=juce::Time::getMillisecondCounterHiRes();
   for(int cycle=0;cycle<100;++cycle){
-   if(cycle>0){e.reset(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));e->setSize(800,826);}
+   if(cycle>0){e.reset(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));e->setSize(800,905);}
    e->addToDesktop(juce::ComponentPeer::windowIsTemporary);e->setVisible(true);
    check(e->getPeer()!=nullptr,"native Windows editor peer created");
    if(cycle==0){
@@ -265,7 +261,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
 #else
   const double start=juce::Time::getMillisecondCounterHiRes();
   for(int cycle=0;cycle<100;++cycle){
-   if(cycle>0){e.reset(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));e->setSize(800,826);}
+   if(cycle>0){e.reset(static_cast<DuckPocketAudioProcessorEditor*>(p.createEditor()));e->setSize(800,905);}
    if(cycle==0)std::cerr<<"GL_PROBE_ATTACH_PEER\n";
    e->addToDesktop(juce::ComponentPeer::windowIsTemporary);e->setVisible(true);
    if(cycle==0)std::cerr<<"GL_PROBE_PEER_READY\n";
@@ -296,7 +292,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
     check(e->getWidth()==width,"native fold preserves width");check(DuckUiTestAccess::gpuHeight(*e)==e->getHeight(),"native GPU uses live drawable height after paused fold");}}
    DuckUiTestAccess::gl(*e,false);e->removeFromDesktop();e.reset();
   }
- std::cout<<"PASS native OpenGL traces without bloom and 100 editor peer lifecycles, total_ms="<<juce::Time::getMillisecondCounterHiRes()-start<<'\n';
+  std::cout<<"PASS native OpenGL traces without bloom and 100 editor peer lifecycles, total_ms="<<juce::Time::getMillisecondCounterHiRes()-start<<'\n';
 #endif
 #else
   std::cout<<"SKIP OpenGL is disabled at compile time\n";
@@ -322,7 +318,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  emission.clear(emission.getBounds());phosphor.apply(emission,1.1,1.);check(emission.getPixelAt(50,4)==tail,"same-time repaint retains phosphor tail");
  emission.clear(emission.getBounds());phosphor.apply(emission,.5,1.);check(emission.getPixelAt(50,4).getAlpha()==0,"rewound timeline discards old phosphor");
  emission.setPixelAt(60,4,juce::Colours::white);phosphor.apply(emission,.6,1.);phosphor.reset();emission.clear(emission.getBounds());phosphor.apply(emission,.7,1.);check(emission.getPixelAt(50,4).getAlpha()==0,"reset discards old phosphor");
- PocketLook dialLook;ModernDial durationDial(dialLook,"Duration","","ms",0,true);durationDial.setRange(5,2000,1);durationDial.setSkewFactor(.25);durationDial.setValue(1999,juce::dontSendNotification);check(!durationDial.isAutoValue(),"1999 ms remains finite");durationDial.setValue(2000,juce::dontSendNotification);check(durationDial.isAutoValue(),"2000 ms is AUTO");durationDial.setRange(1,100,1);durationDial.setValue(99,juce::dontSendNotification);check(!durationDial.isAutoValue(),"99 percent remains finite");durationDial.setValue(100,juce::dontSendNotification);check(durationDial.isAutoValue(),"100 percent is AUTO");durationDial.setDurationMode(true);check(durationDial.displayedValue()=="AUTO","full percentage Duration displays AUTO without changing the value");
+ PocketLook dialLook;ModernDial durationDial(dialLook,"Duration","","ms",0,true);durationDial.setRange(5,2000,1);durationDial.setSkewFactor(.25);durationDial.setValue(1999,juce::dontSendNotification);check(!durationDial.isAutoValue(),"1999 ms remains finite");durationDial.setValue(2000,juce::dontSendNotification);check(durationDial.isAutoValue(),"2000 ms is AUTO");durationDial.setRange(1,100,1);durationDial.setValue(99,juce::dontSendNotification);check(!durationDial.isAutoValue(),"99 percent remains finite");durationDial.setValue(100,juce::dontSendNotification);check(durationDial.isAutoValue(),"100 percent is AUTO");
  ModernDial outputDial(dialLook,"Output","dB","dB",0,false,false,true);for(int size:{66,101,132,198}){outputDial.setSize(size,size);for(const char* value:{"-12.00","-0.01","0.00","6.00"}){const float height=outputDial.valueTextHeight(value);check(height>=6.f,"Output value stays readable");check(juce::GlyphArrangement::getStringWidth(pocketFont(height*132.f/float(size),true),value)*float(size)/132.f<=float(size)*60.f/132.f+.01f,"Output endpoints fit compact dial");}}
  outputDial.setRange(-12,6);outputDial.setValue(-.0000003,juce::dontSendNotification);check(outputDial.displayedValue()=="0.00","Output floating-point zero has no minus sign");outputDial.setValue(-.01,juce::dontSendNotification);check(outputDial.displayedValue()=="-0.01","negative Output remains negative");
  HeaderValue outputField(dialLook,true);outputField.setRange(-12,6,.01);outputField.setValue(-.000003,juce::dontSendNotification);check(outputField.displayedValue()=="0.0 dB","header Output zero has no minus");outputField.setValue(-.1,juce::dontSendNotification);check(outputField.displayedValue()=="-0.1 dB","header Output uses one decimal");
@@ -336,27 +332,26 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  auto* outParameter=p.parameters.getParameter("outputGain");outParameter->setValueNotifyingHost(outParameter->convertTo0to1(-.1f));pump(5);check(DuckUiTestAccess::header(*e,true).displayedValue()=="-0.1 dB","header Output follows host automation");DuckUiTestAccess::header(*e,true).setValue(0,juce::sendNotificationSync);
  auto* mixParameter=p.parameters.getParameter("mix");mixParameter->setValueNotifyingHost(mixParameter->convertTo0to1(50));pump(5);check(DuckUiTestAccess::header(*e,false).displayedValue()=="50%","header Mix follows host automation");DuckUiTestAccess::header(*e,false).setValue(25,juce::sendNotificationSync);check(p.parameters.getRawParameterValue("mix")->load()==25,"numeric Mix writes the attached parameter");DuckUiTestAccess::header(*e,false).setValue(100,juce::sendNotificationSync);
  p.parameters.getParameter("legacyAttack")->setValueNotifyingHost(1);DuckUiTestAccess::attack(*e).setValue(.1,juce::sendNotificationSync);check(std::abs(p.attackParameter().convertFrom0to1(p.attackParameter().getValue())-.1f)<.001f&&p.parameters.getRawParameterValue("legacyAttack")->load()==0,"editing Attack exits migrated compatibility mode");DuckUiTestAccess::attack(*e).setValue(0,juce::sendNotificationSync);
- for(int width:{400,615,800,1500}){e->setSize(width,juce::roundToInt(width*826./800.));check(DuckUiTestAccess::layout(*e),"controls remain contained and separate during resize");check(!DuckUiTestAccess::header(*e,false).isVisible(),"Mix is hidden from the editor");}
- DuckUiTestAccess::collapse(*e,false);check(!DuckUiTestAccess::rangesVisible(*e)&&e->getHeight()<int(e->getWidth()*826./800.),"collapse hides both filters and shortens the window");
+ for(int width:{400,615,800,1500}){e->setSize(width,juce::roundToInt(width*905./800.));check(DuckUiTestAccess::layout(*e),"controls remain contained and separate during resize");check(!DuckUiTestAccess::header(*e,false).isVisible(),"Mix is hidden from the editor");}
+ DuckUiTestAccess::collapse(*e,false);check(!DuckUiTestAccess::rangesVisible(*e)&&e->getHeight()<int(e->getWidth()*905./800.),"collapse hides both filters and shortens the window");
  DuckUiTestAccess::collapse(*e,true);check(DuckUiTestAccess::rangesVisible(*e),"expand restores both filters");
  p.parameters.getParameter("bypass")->setValueNotifyingHost(1);DuckUiTestAccess::tick(*e);
  DuckUiTestAccess::collapse(*e,false);DuckUiTestAccess::settle(*e);DuckUiTestAccess::tick(*e);check(DuckUiTestAccess::bypassOverlay(*e),"collapse during bypass rebuilds the resized overlay");
  p.parameters.getParameter("bypass")->setValueNotifyingHost(0);DuckUiTestAccess::tick(*e);DuckUiTestAccess::collapse(*e,true);
  for(int width:{400,615,1500}){
-  DuckUiTestAccess::collapse(*e,true);e->setSize(width,juce::roundToInt(width*826./800.));DuckUiTestAccess::settle(*e);
-  const auto before=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);const auto cache=DuckUiTestAccess::caches(*e),iconCache=DuckUiTestAccess::iconCaches(*e);
-  const int topHeight=juce::roundToInt(681.f*float(width)/800.f*2.f);
+  DuckUiTestAccess::collapse(*e,true);e->setSize(width,juce::roundToInt(width*905./800.));DuckUiTestAccess::settle(*e);
+  const auto before=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);const auto cache=DuckUiTestAccess::caches(*e);
+  const int topHeight=juce::roundToInt(744.f*float(width)/800.f*2.f);
   for(int fold=0;fold<4;++fold){DuckUiTestAccess::collapse(*e,(fold%2)!=0);
    const auto after=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);
    check(e->getWidth()==width,"fold never changes width at the minimum or maximum size");
    check(DuckUiTestAccess::caches(*e)==cache,"fold reuses chrome immediately, without settling or regeneration");
-   check(DuckUiTestAccess::iconCaches(*e)==iconCache,"fold reuses icons at unchanged size and DPI");
    juce::Image::BitmapData a(before,juce::Image::BitmapData::readOnly),b(after,juce::Image::BitmapData::readOnly);
    const auto grip=(DuckUiTestAccess::resizeGrip(*e).toFloat()*2.f).toNearestInt();
    for(int y=0;y<topHeight;++y)for(int x=0;x<a.width;++x)if(!grip.contains(x,y)&&!samePixel(a.getPixelColour(x,y),b.getPixelColour(x,y))){std::cerr<<"fold diff width="<<width<<" fold="<<fold<<" pixel="<<x<<","<<y<<" before="<<a.getPixelColour(x,y).toString()<<" after="<<b.getPixelColour(x,y).toString()<<" height="<<e->getHeight()<<"\n";check(false,"paused top/graph pixels stay identical through fold");}
   }
  }
- e->setSize(800,826);check(DuckUiTestAccess::widthResizePending(*e),"real width resize still schedules a rebuild while transport is idle");DuckUiTestAccess::settle(*e);
+ e->setSize(800,905);check(DuckUiTestAccess::widthResizePending(*e),"real width resize still schedules a rebuild while transport is idle");DuckUiTestAccess::settle(*e);
  DuckUiTestAccess::freeze(*e);pump(10);check(DuckUiTestAccess::frozen(*e),"freeze button freezes both graphs");
  DuckUiTestAccess::freeze(*e);pump(10);check(!DuckUiTestAccess::frozen(*e),"freeze button resumes both graphs");
  auto& balance= DuckUiTestAccess::balance(*e);
@@ -378,7 +373,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
 #if JUCE_WINDOWS
  check(DuckUiTestAccess::plots(*e)==std::array<std::uint64_t,2>{0,0},"Windows playback bypasses all CPU bloom buffers");
 #endif
- const PocketTheme themes[]{PocketTheme::SolidDark};const char* names[]{"designer"};
+ const PocketTheme themes[]{PocketTheme::Neon,PocketTheme::SolidDark,PocketTheme::Amber,PocketTheme::Clip};const char* names[]{"neon","dark","amber","clip"};
  {
   auto fadeProcessor=std::make_unique<DuckPocketAudioProcessor>();
   std::unique_ptr<DuckPocketAudioProcessorEditor> fadeEditor(static_cast<DuckPocketAudioProcessorEditor*>(fadeProcessor->createEditor()));
@@ -389,7 +384,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
   }}
  }
  juce::MidiBuffer midi;juce::AudioBuffer<float> b(4,64);
- for(int ti=0;ti<1;++ti)for(int state=0;state<3;++state){p.reset();DuckUiTestAccess::tick(*e);DuckUiTestAccess::theme(*e,themes[ti]);
+ for(int ti=0;ti<4;++ti)for(int state=0;state<3;++state){p.reset();DuckUiTestAccess::tick(*e);DuckUiTestAccess::theme(*e,themes[ti]);
   for(int block=0;block<750;++block){for(int i=0;i<64;++i){const int n=block*64+i;const double time=double(n)/48000.,hit=std::fmod(time,.25);
    const float out=state==0?0:float((state==1?.035:.4)*std::sin(time*6.2831853*83));const float key=state==0?0:float((state==1?.07:.95)*std::exp(-hit/.055)*std::sin(hit*6.2831853*(55+120*std::exp(-hit/.01))));
    b.setSample(0,i,out);b.setSample(1,i,out*.8f);b.setSample(2,i,key);b.setSample(3,i,key);}
@@ -399,8 +394,8 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
    std::cout<<names[ti]<<" state="<<state<<" DPI="<<scale<<" capture_ms="<<juce::Time::getMillisecondCounterHiRes()-start<<'\n';}
  }
  e->createComponentSnapshot(e->getLocalBounds());auto cached=DuckUiTestAccess::caches(*e);auto warm=juce::Time::getMillisecondCounterHiRes();for(int i=0;i<20;++i){e->createComponentSnapshot(e->getLocalBounds());}std::cout<<"warm_snapshot_ms="<<(juce::Time::getMillisecondCounterHiRes()-warm)/20.<<'\n';check(DuckUiTestAccess::caches(*e)==cached,"chrome reused when unchanged");
- auto before= DuckUiTestAccess::plots(*e);e->createComponentSnapshot({60,48,240,260});check(DuckUiTestAccess::plots(*e)==before,"knob-only clip never rasterises graphs");
- e->createComponentSnapshot({50,366,200,100});auto after=DuckUiTestAccess::plots(*e);check(after[0]==before[0]&&after[1]==before[1],"gain-only clip bypasses glow buffers and leaves oscilloscope untouched");
+ auto before= DuckUiTestAccess::plots(*e);e->createComponentSnapshot({60,108,240,250});check(DuckUiTestAccess::plots(*e)==before,"knob-only clip never rasterises graphs");
+ e->createComponentSnapshot({50,423,200,100});auto after=DuckUiTestAccess::plots(*e);check(after[0]==before[0]&&after[1]==before[1],"gain-only clip bypasses glow buffers and leaves oscilloscope untouched");
 
 #if DUCK_ENABLE_OPENGL
  DuckUiTestAccess::simulateFailedGl(*e);auto fallback=e->createComponentSnapshot(e->getLocalBounds());check(fallback.getPixelAt(300,650).getAlpha()==255,"failed GL leaves opaque software glass");DuckUiTestAccess::gl(*e,false);
@@ -412,7 +407,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  if(native){e->removeFromDesktop();}
  DuckUiTestAccess::theme(*e,PocketTheme::SolidDark);
  for(int width:{400,615}){
-  e->setSize(width,juce::roundToInt(width*826./800.));DuckUiTestAccess::settle(*e);
+  e->setSize(width,juce::roundToInt(width*905./800.));DuckUiTestAccess::settle(*e);
   auto image=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);
   auto stream=output.getChildFile("compact-"+juce::String(width)+"-2x.png").createOutputStream();check(stream&&juce::PNGImageFormat().writeImageToStream(image,*stream),"compact review capture");
   stream.reset();DuckUiTestAccess::collapse(*e,false);auto closed=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);
@@ -422,7 +417,7 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  DuckUiTestAccess::collapse(*e,false);p.parameters.getParameter("bypass")->setValueNotifyingHost(1);DuckUiTestAccess::tick(*e);auto bypassImage=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);auto bypassStream=output.getChildFile("bypass-615-2x.png").createOutputStream();check(bypassStream&&juce::PNGImageFormat().writeImageToStream(bypassImage,*bypassStream),"smooth bypass review capture");bypassStream.reset();p.parameters.getParameter("bypass")->setValueNotifyingHost(0);
   if(!glSmoke){
   for(int width:{400,615}){
-   e->setSize(width,juce::roundToInt(width*720.f/800.f));DuckUiTestAccess::settle(*e);
+   e->setSize(width,juce::roundToInt(width*792.f/800.f));DuckUiTestAccess::settle(*e);
    DuckUiTestAccess::showUpdate(*e,"1.10.0");
    check(DuckUiTestAccess::updateShown(*e)&&DuckUiTestAccess::updateFits(*e),"update notification fits the minimum/default editor size");
    auto image=e->createComponentSnapshot(e->getLocalBounds(),true,2.f);

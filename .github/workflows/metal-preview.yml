@@ -1,0 +1,50 @@
+name: Duck Pocket Metal preview
+on:
+  push:
+    branches: [experiment/duck-classic-metal]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duck-metal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  metal:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UVI-Dev/JUCE
+          ref: 0cd67120e6f8c19e405994e16f66818682d8a3ad
+          path: JUCE
+          persist-credentials: false
+      - name: Configure Metal (JUCE 9.0.8)
+        run: cmake -S . -B build -G Xcode -DJUCE_DIR="$PWD/JUCE" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDUCK_METAL_PREVIEW=ON -DDUCK_ENABLE_OPENGL=OFF -DDUCK_BUILD_UI_TESTS=ON -DDUCK_FORMATS="VST3;AU;AAX"
+      - name: Build universal binaries and tests
+        run: cmake --build build --config Release --target ALL_BUILD
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: build/PocketUITest_artefacts/Release/PocketUITest "$PWD/ui-captures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Duck-Metal-captures
+          path: ui-captures
+      - name: Package ad hoc previews
+        run: |
+          set -euo pipefail
+          mkdir preview
+          for p in build/DuckPocket_artefacts/Release/{AU,VST3,CLAP,AAX}/Duck\ Pocket.{component,vst3,clap,aaxplugin}; do
+            [[ -d "$p" ]] || continue
+            codesign --force --deep --sign - "$p"
+            codesign --verify --deep --strict "$p"
+            ditto "$p" "preview/$(basename "$p")"
+          done
+          for ext in component vst3 clap aaxplugin; do test -d "preview/Duck Pocket.$ext"; done
+          ditto -c -k --sequesterRsrc preview DuckPocket-Metal-Universal.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuckPocket-Metal-Universal-AdHoc
+          path: DuckPocket-Metal-Universal.zip
