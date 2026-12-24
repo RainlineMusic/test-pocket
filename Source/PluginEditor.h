@@ -90,7 +90,7 @@ public:
     // (e.g. "AUTO"); empty means keep the default infinity glyph.
     ModernDial(PocketLook&,juce::String,juce::String,juce::String,juce::uint32,bool=false,bool=false,bool=false,juce::String={});
     juce::Rectangle<int> valueArea() const override {
-        const auto box=compact?juce::Rectangle<float>(35,60,63,25):juce::Rectangle<float>(59,116,120,35);
+        const auto box=compact?juce::Rectangle<float>(35,60,63,25):juce::Rectangle<float>(59.27f,117.77f,120,35);
         return (box*(float(getWidth())/(compact?132.f:240.f))).toNearestInt();
     }
     ~ModernDial() override {stopTimer();}
@@ -115,10 +115,16 @@ public:
         return juce::String(getValue(),title=="Influence"?1:0)+(unit=="%"?"%":" ms");
     }
     juce::String balanceLabel() const {return getValue()<-.0001?"mid":(getValue()>.0001?"side":"M/S");}
-    void setDurationMode(bool relative){cancelEntry();unit=relative?"%":"ms";subtitle=relative?"Key length":"Legacy length";repaint();}
+    juce::String displayedDetail() const {
+        if(unit=="balance")return balanceLabel();
+        if(unit=="dB")return "dB";
+        if(title=="Attack")return "ms";
+        return {};
+    }
+    void setDurationMode(bool relative){cancelEntry();unit=relative?"%":"ms";repaint();}
 private:
     PocketLook& look;
-    juce::String title,subtitle,unit;
+    juce::String title,unit;
     bool infinity,compact;
     juce::Image body,ringImage;
     std::unique_ptr<juce::Drawable> heading;
@@ -222,8 +228,8 @@ private:
     void setTrialMode();
     void openActivation();
     void importLicense(const juce::File&);
-    ModernDial influence{look,"Influence","Depth","%",0xff5987ff};
-    ModernDial duration{look,"Duration","Sidechain length","ms",0xff32d4cb,true,false,false,"AUTO"};
+    ModernDial influence{look,"Influence","","%",0xff5987ff};
+    ModernDial duration{look,"Duration","","ms",0xff32d4cb,true,false,false,"AUTO"};
     ModernDial attack{look,"Attack","ms","ms",0,false,false,true};
     HeaderValue outputGain{look,true},mix{look,false};
     ResettableRangeSlider sidechainRange,processingRange;

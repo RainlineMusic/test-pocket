@@ -215,7 +215,7 @@ void PocketLook::drawLinearSlider(juce::Graphics& g,int x,int y,int w,int h,floa
         g.setColour(t.ink.withAlpha(.25f));g.drawRoundedRectangle(r,2*scale,.65f*scale);};
     if(style==juce::Slider::TwoValueHorizontal){thumb(minPos);thumb(maxPos);}else thumb(pos);
 }
-ModernDial::ModernDial(PocketLook& l,juce::String t,juce::String sub,juce::String u,juce::uint32 a,bool inf,bool infMin,bool compactDial,juce::String infLabel):InlineSlider(l),look(l),title(t),subtitle(sub),unit(u),infinity(inf),compact(compactDial){balancePercent=unit=="balance";juce::ignoreUnused(a,infMin,infLabel);setSliderStyle(juce::Slider::RotaryVerticalDrag);setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);setName(t);setWantsKeyboardFocus(true);}
+ModernDial::ModernDial(PocketLook& l,juce::String t,juce::String,juce::String u,juce::uint32 a,bool inf,bool infMin,bool compactDial,juce::String infLabel):InlineSlider(l),look(l),title(t),unit(u),infinity(inf),compact(compactDial){balancePercent=unit=="balance";juce::ignoreUnused(a,infMin,infLabel);setSliderStyle(juce::Slider::RotaryVerticalDrag);setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);setName(t);setWantsKeyboardFocus(true);}
 void ModernDial::paint(juce::Graphics& g){
     const auto t=look.tokens();const float designWidth=compact?132.f:240.f,designHeight=compact?135.f:250.f;
     const float factor=float(getWidth())/designWidth;
@@ -285,8 +285,9 @@ void ModernDial::paint(juce::Graphics& g){
     if(emphasis>.001f){g.setColour(t.ink.withAlpha(emphasis*.10f));g.drawEllipse(centre.x-faceRadius,centre.y-faceRadius,2*faceRadius,2*faceRadius,1.f);}
     const auto value=displayedValue();
     g.setFont(look.font(valueTextHeight(value)/factor));g.setColour(t.ink);
-    g.drawText(value,juce::Rectangle<float>{centre.x-faceRadius,centre.y-(compact?15.f:19.f),2*faceRadius,compact?25.f:35.f},juce::Justification::centred);
-    const auto detail=unit=="balance"?balanceLabel():(unit=="dB"?juce::String("dB"):(isAutoValue()?juce::String("AUTO"):subtitle));
+    g.drawText(value,juce::Rectangle<float>{centre.x-faceRadius,centre.y-(compact?15.f:17.5f),2*faceRadius,compact?25.f:35.f},juce::Justification::centred);
+    const auto detail=displayedDetail();
+    if(detail.isEmpty())return;
     g.setFont(look.font(compact?11.f:13.f));g.setColour(t.muted);g.drawText(detail,juce::Rectangle<float>{centre.x-faceRadius,centre.y+(compact?8.f:17.f),2*faceRadius,20.f},juce::Justification::centred);
 }
 
