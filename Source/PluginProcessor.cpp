@@ -23,47 +23,19 @@ DuckPocketAudioProcessor::DuckPocketAudioProcessor()
     durationPercent=parameters.getRawParameterValue("durationPercent");
     relativeDuration=parameters.getRawParameterValue("relativeDuration");
     mix=parameters.getRawParameterValue("mix");attack=parameters.getRawParameterValue("attack");legacyAttack=parameters.getRawParameterValue("legacyAttack");
-    lookaheadChoice=parameters.getRawParameterValue("lookahead");attackMs=parameters.getRawParameterValue("attackMs");extendedAttack=parameters.getRawParameterValue("extendedAttack");
+    phaseMode=parameters.getRawParameterValue("phaseMagic");attackMs=parameters.getRawParameterValue("attackMs");extendedAttack=parameters.getRawParameterValue("extendedAttack");
     sidechainNormalization=parameters.getRawParameterValue("scNormalize");
     // Startup defaults only. A host-provided project state always wins later.
     const auto defaults=pocket::UserDefaults::read();
     auto initialise=[this](const char* id,float value){auto* parameter=parameters.getParameter(id);parameter->setValueNotifyingHost(parameter->convertTo0to1(value));};
-    initialise("lookahead",float(defaults.lookahead));
+
     initialise("relativeDuration",defaults.percentage?1.f:0.f);
     initialise("attackMs",juce::jmin(5.f,float(getLookaheadMs())));
-    parameters.addParameterListener("lookahead",this);
+
     setLatencySamples(pocket::Engine::latencyForRate(preparedRate.load(),float(getLookaheadMs())));
 }
 
-DuckPocketAudioProcessor::~DuckPocketAudioProcessor(){parameters.removeParameterListener("lookahead",this);cancelPendingUpdate();}
-int DuckPocketAudioProcessor::getLookaheadMs() const noexcept {
-    constexpr int values[]{1,5,10,25};
-    const float index=lookaheadChoice->load();
-    return values[std::isfinite(index)?juce::jlimit(0,3,juce::roundToInt(index)):2];
-}
-void DuckPocketAudioProcessor::handleAsyncUpdate(){
-    setLatencySamples(pocket::Engine::latencyForRate(preparedRate.load(),float(getLookaheadMs())));
-}
-void DuckPocketAudioProcessor::parameterChanged(const juce::String&,float){
-    // State replacement can notify while APVTS holds its state lock. Defer host
-    // callbacks until it has finished; menu selection explicitly flushes below.
-    triggerAsyncUpdate();
-}
-void DuckPocketAudioProcessor::selectLookahead(int index){
-    auto set=[this](const char* id,float value){auto* p=parameters.getParameter(id);p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();};
-    // Old automation keeps its original 0..5 ms mapping until explicitly opting
-    // into a longer horizon. Never reinterpret the existing parameter ID.
-    if(index>1&&!usesExtendedAttack()){set("attackMs",attack->load());set("extendedAttack",1.f);}
-    constexpr int values[]{1,5,10,25};index=juce::jlimit(0,3,index);
-    if(values[index]!=getLookaheadMs())set("legacyAttack",0.f);
-    auto& a=attackParameter();const float current=a.convertFrom0to1(a.getValue());
-    if(current>values[index]){a.beginChangeGesture();a.setValueNotifyingHost(a.convertTo0to1(float(values[index])));a.endChangeGesture();}
-    set("lookahead",float(index));
-    pocket::UserDefaults::setLookahead(index);
-    if(auto* manager=juce::MessageManager::getInstanceWithoutCreating();manager&&manager->isThisTheMessageThread()){
-        cancelPendingUpdate();handleAsyncUpdate();
-    }
-}
+DuckPocketAudioProcessor::~DuckPocketAudioProcessor()=default;
 
 void DuckPocketAudioProcessor::selectDurationMode(bool percentage){
     auto* parameter=parameters.getParameter("relativeDuration");
@@ -99,10 +71,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout DuckPocketAudioProcessor::la
     p.push_back(std::make_unique<juce::AudioParameterFloat>("mix","Mix",juce::NormalisableRange<float>(0.f,100.f,1.f),100.f));
     p.push_back(std::make_unique<juce::AudioParameterFloat>("attack","Attack (legacy 5 ms)",juce::NormalisableRange<float>(0.f,5.f,.1f),0.f));
     p.push_back(std::make_unique<juce::AudioParameterBool>("legacyAttack","Legacy Attack",false,juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    p.push_back(std::make_unique<juce::AudioParameterChoice>("lookahead","Lookahead",juce::StringArray{"1 ms (low latency)","5 ms","10 ms","25 ms"},2,juce::AudioParameterChoiceAttributes().withAutomatable(false)));
+    p.push_back(std::make_unique<juce::AudioParameterChoice>("lookahead","Legacy Lookahead (ignored)",juce::StringArray{"1 ms (low latency)","5 ms","10 ms","25 ms"},2,juce::AudioParameterChoiceAttributes().withAutomatable(false)));
     p.push_back(std::make_unique<juce::AudioParameterFloat>("attackMs","Attack",juce::NormalisableRange<float>(0.f,50.f,.1f),5.f));
     p.push_back(std::make_unique<juce::AudioParameterBool>("extendedAttack","Extended Attack",true,juce::AudioParameterBoolAttributes().withAutomatable(false)));
     p.push_back(std::make_unique<juce::AudioParameterBool>("scNormalize","Sidechain normalization",false,juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    p.push_back(std::make_unique<juce::AudioParameterChoice>("phaseMagic","Phase Magic",
+        juce::StringArray{"Off","Phase Rotation","Adaptive Recovery","Hybrid"},0,
+        juce::AudioParameterChoiceAttributes().withAutomatable(false)));
     return {p.begin(),p.end()};
 }
 
@@ -196,8 +171,11 @@ void DuckPocketAudioProcessor::processAudio(juce::AudioBuffer<float>& b,juce::Mi
     if(mainChannels==0)return;
 
     displayBypass.store(hostBypass,std::memory_order_relaxed);
-    engine.setLookaheadMs(float(getLookaheadMs()));
+
     const bool activated=isActivated();
+    const float phase=phaseMode->load();
+    engine.setPhaseMagic(activated&&!hostBypass&&bypass->load()<=.5f&&std::isfinite(phase)
+                         ?juce::roundToInt(juce::jlimit(0.f,3.f,phase)):0);
     const bool monitoring=activated&&!hostBypass&&bypass->load()<=.5f&&listenSidechain.load(std::memory_order_relaxed);
     const float monitorStep=1.f/float(preparedRate.load()*.005);
     engine.configure(amount->load()*.01f,duration->load(),low->load(),high->load(),
@@ -252,7 +230,7 @@ void DuckPocketAudioProcessor::getStateInformation(juce::MemoryBlock& d)
     auto state=parameters.copyState();
     state.setProperty("uiWidth",editorWidth.load(),nullptr);
     state.removeProperty("uiExpanded",nullptr);
-    state.setProperty("schemaVersion",6,nullptr);
+    state.setProperty("schemaVersion",7,nullptr);
     if(auto x=state.createXml())copyXmlToBinary(*x,d);
 }
 
@@ -273,10 +251,6 @@ void DuckPocketAudioProcessor::setStateInformation(const void* d,int n)
         const bool legacy=schema<2;
         const bool preserveAttack=schema<3&&!state.getChildWithProperty("id","attack").isValid();
         const bool oldAttack=!state.getChildWithProperty("id","attackMs").isValid();
-        const bool missingLookahead=!state.getChildWithProperty("id","lookahead").isValid();
-        // Version 4 used indices 3/4 for 20/50 ms; both migrate to 25 ms.
-        // Migrate before range validation, and retain 5 ms for pre-choice projects.
-        if(schema<5&&!missingLookahead){auto choice=state.getChildWithProperty("id","lookahead");if(float(choice.getProperty("value"))>=3.f)choice.setProperty("value",3.f,nullptr);}
         state.removeProperty("uiExpanded",nullptr);
         for(auto* parameter:getParameters()){
             auto* ranged=dynamic_cast<juce::RangedAudioParameter*>(parameter);
@@ -289,13 +263,13 @@ void DuckPocketAudioProcessor::setStateInformation(const void* d,int n)
             const float value=float(node.getProperty("value"));
             node.setProperty("value",std::isfinite(value)?ranged->getNormalisableRange().snapToLegalValue(juce::jlimit(ranged->getNormalisableRange().start,ranged->getNormalisableRange().end,value)):ranged->convertFrom0to1(ranged->getDefaultValue()),nullptr);
         }
-        if(missingLookahead)state.getChildWithProperty("id","lookahead").setProperty("value",1.f,nullptr);
+        // Retain the old parameter slot so host automation indices remain stable.
+        state.getChildWithProperty("id","lookahead").setProperty("value",2.f,nullptr);
         if(preserveAttack)state.getChildWithProperty("id","legacyAttack").setProperty("value",1.f,nullptr);
         if(oldAttack){state.getChildWithProperty("id","extendedAttack").setProperty("value",0.f,nullptr);state.getChildWithProperty("id","attackMs").setProperty("value",state.getChildWithProperty("id","attack").getProperty("value"),nullptr);}
         if(legacy)state.getChildWithProperty("id","relativeDuration").setProperty("value",0.f,nullptr);
-        state.setProperty("schemaVersion",6,nullptr);
-        const int horizons[]{1,5,10,25};
-        const int horizon=horizons[juce::jlimit(0,3,int(state.getChildWithProperty("id","lookahead").getProperty("value")))];
+        state.setProperty("schemaVersion",7,nullptr);
+        const int horizon=getLookaheadMs();
         auto activeAttack=state.getChildWithProperty("id",float(state.getChildWithProperty("id","extendedAttack").getProperty("value"))>.5f?"attackMs":"attack");
         activeAttack.setProperty("value",juce::jmin(float(horizon),float(activeAttack.getProperty("value"))),nullptr);
         parameters.replaceState(state);
@@ -304,6 +278,3 @@ void DuckPocketAudioProcessor::setStateInformation(const void* d,int n)
 
 juce::AudioProcessorEditor* DuckPocketAudioProcessor::createEditor(){license->checkOnOpen();return new DuckPocketAudioProcessorEditor(*this);}
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new DuckPocketAudioProcessor();}
-
-
-

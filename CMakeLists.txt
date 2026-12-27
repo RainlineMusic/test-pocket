@@ -92,10 +92,12 @@ if(DUCK_ENABLE_OPENGL)
  target_link_libraries(DuckPocket PRIVATE juce::juce_opengl)
 endif()
 target_compile_definitions(DuckPocket PUBLIC DUCK_ENABLE_OPENGL=$<BOOL:${DUCK_ENABLE_OPENGL}>)
-foreach(test_name numerical relative_duration null mix_attack lookahead normalization)
+foreach(test_name numerical relative_duration null mix_attack lookahead normalization phase_magic)
  add_executable(Pocket_${test_name} Tests/${test_name}_test.cpp)
  add_test(NAME Pocket_${test_name} COMMAND Pocket_${test_name})
 endforeach()
+# The release workflow builds an explicit list of test targets.
+add_dependencies(PocketV10Test Pocket_phase_magic)
 juce_add_binary_data(DuckAssets SOURCES Assets/Fonts/Inter-Regular.ttf Assets/Fonts/Inter-Medium.ttf Assets/Designer/DialLarge.png Assets/Designer/DialSmall.png Assets/Designer/TitleInfluence.svg Assets/Designer/TitleDuration.svg Assets/Designer/TitleOutput.svg Assets/Designer/TitleMS.svg Assets/Designer/Logo.svg Assets/Audio/Duck44100.wav Assets/Audio/Duck48000.wav Assets/Audio/Duck88200.wav Assets/Audio/Duck96000.wav Assets/Audio/Duck176400.wav Assets/Audio/Duck192000.wav)
 set_target_properties(DuckAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 target_link_libraries(DuckPocket PUBLIC DuckAssets)
@@ -180,4 +182,3 @@ if(TARGET DuckPocket_CLAP)
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/Inter-OFL.txt" "${DUCK_CLAP_LICENSE_DIR}/Inter-OFL.txt"
   VERBATIM)
 endif()
-
