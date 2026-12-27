@@ -209,7 +209,8 @@ public:
         }
         if(magic.running()){
             const float old=gm;
-            magic.process(.5f*(input[0]+input[1]),.5f*(key[0]+key[1]),mid,gm,gs,mix);
+            magic.process(.5f*(input[0]+input[1]),.5f*(key[0]+key[1]),gm,gs,
+                          mix==0.f&&std::abs(ms)<.0001f&&mixScale>0.f&&amount>0.f);
             gs=std::clamp(gs+(gm-old),0.f,1.f);
         }
         const float selectMid=mid+(band[0]-mid)*mix,selectSide=side+(band[1]-side)*mix;
@@ -219,6 +220,11 @@ public:
         // same whether the reduction runs wideband or inside the selected band.
         result.gain=std::clamp((gm+gs)*.5f,0.f,1.f);
         if(reduction==0||mixScale==0){result.out=result.dry;result.gain=1;}
+        if(magic.running()){
+            const float polarity=magic.polarity();
+            result.out[0]*=polarity;
+            result.out[1]*=polarity;
+        }
         result.out[0]*=outputGain;result.out[1]*=outputGain;
 
         // Click-free but perceptually immediate bypass. Both sides are already
