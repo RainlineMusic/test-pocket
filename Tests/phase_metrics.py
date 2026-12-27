@@ -13,6 +13,7 @@ from scipy.signal import butter,sosfilt
 import sys
 a=np.memmap(sys.argv[1],dtype='f',mode='r').reshape(-1,12000,7)
 stats=[]
+correlations=[]
 for group,z in enumerate(np.array_split(a,24)):
  q=z[:,:,0,None]; y=z[:,:,3:]
  x=np.concatenate([q,y,q+y],2)
@@ -25,7 +26,14 @@ for group,z in enumerate(np.array_split(a,24)):
  for i in range(len(z)):
   if keep[i].any():
    d=err[i,keep[i]]
+   # Also test the sign directly. Lowering bass alone is not alignment.
+   qk=p[i,keep[i],0,None]; yk=p[i,keep[i],1:5]
+   correlations.append((total[i,keep[i]]-qk-yk)/(2*np.sqrt(qk*yk+1.e-24)))
    stats.append(np.stack([np.mean(abs(d),0),d.min(0),d.max(0),db((x[i,:,5:]**2).max(0)),db(p[i,keep[i],1:5].sum(0)/p[i,keep[i],1,None].sum(0)),np.full(4,(group*len(z)+i)%6)]))
+c=np.concatenate(correlations)
+print("Strongly negative windows:",(c<-.7).sum(0),"of",len(c))
+print("Originally negative, now positive:",(c[c[:,0]<-.7]>0).sum(0))
+print("Originally positive, now negative:",(c[c[:,0]>.7]<0).sum(0))
 a=np.array(stats)
 for j in range(7):
  b=a if j==6 else a[a[:,5,0]==j]
