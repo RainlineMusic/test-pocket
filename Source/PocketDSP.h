@@ -1,5 +1,6 @@
 #pragma once
 #include "SidechainFilter.h"
+#include "PhaseMagic.h"
 #include "SidechainNormalizer.h"
 #include <vector>
 #include <array>
@@ -11,6 +12,7 @@ struct Sample { std::array<float,2> dry{},key{},out{}; float gain=1; };
 class Engine {
     struct Delayed { std::array<float,2> dry{},key{}; float control=0; };
     struct Peak { std::uint64_t index=0; float value=0; };
+    PhaseMagic magic;
     SidechainFilter filter;
     DynamicBandFilter processingFilter;
     SidechainNormalizer normalizer;
@@ -65,7 +67,7 @@ public:
         delay.assign(size_t(maximum+1),{});peaks.assign(size_t(maximum+2),{});
         write=head=tail=0;clock=age=0;mixScale=targetMixScale=1;mixInit=false;attackSamples=0;peakWindow=lookahead;legacyAttack=true;peakReset=false;refractory=quiet=rearmQuiet=0;
         filter.reset(rate);processingFilter.reset(rate);
-        normalizer.reset(rate);
+        normalizer.reset(rate);magic.reset(rate);
         amount=targetAmount=std::clamp(clean(influence),0.f,1.5f);
         ms=targetMs=targetBypass=bypassMix=0;outputGain=targetOutputGain=1;envelope=fast=slow=eventPeak=0;smoothedControl=0;
         active=onsetHighPreviously=strongPreviously=false;triggerArmed=true;
@@ -76,6 +78,7 @@ public:
         slew=float(std::exp(-1/(rate*.005)));duration=targetDuration=2000;durationInit=false;
         targetPercent=percent=100;measuredLengthMs=eventLengthMs=0;lastAudibleAge=0;relativeDuration=false;
     }
+    void setPhaseMagic(int m) noexcept {magic.select(m);}
     void setLookaheadMs(float ms) noexcept {
         lookaheadMilliseconds=std::clamp(std::isfinite(ms)?ms:5.f,1.f,50.f);
         const int next=latencyForRate(rate,ms);
@@ -191,8 +194,8 @@ public:
         if(std::abs(outputGain-targetOutputGain)<1e-6f)outputGain=targetOutputGain;
         const float reduction=std::clamp(effectiveDepth(amount)*smoothedControl,0.f,1.f);
         mixScale=targetMixScale+slew*(mixScale-targetMixScale);if(std::abs(mixScale-targetMixScale)<1e-4f)mixScale=targetMixScale;
-        const float gm=scaleReduction(1-reduction*(1-std::max(0.f,ms)),mixScale),gs=scaleReduction(1-reduction*(1+std::min(0.f,ms)),mixScale);
-        const float mid=(result.dry[0]+result.dry[1])*.5f,side=(result.dry[0]-result.dry[1])*.5f;
+        float gm=scaleReduction(1-reduction*(1-std::max(0.f,ms)),mixScale),gs=scaleReduction(1-reduction*(1+std::min(0.f,ms)),mixScale);
+        float mid=(result.dry[0]+result.dry[1])*.5f,side=(result.dry[0]-result.dry[1])*.5f;
         // v0.9: the dry path is never filtered. The band filter only extracts the
         // selection, which is then subtracted by the amount of ducking:
         //     out = dry - (1 - g) * selection
@@ -203,6 +206,11 @@ public:
         if(processingFilter.engaged()){
             band=processingFilter.process({mid,side});
             mix=processingFilter.blend();
+        }
+        if(magic.running()){
+            const float old=gm;
+            magic.process(.5f*(input[0]+input[1]),.5f*(key[0]+key[1]),mid,gm,gs,mix);
+            gs=std::clamp(gs+(gm-old),0.f,1.f);
         }
         const float selectMid=mid+(band[0]-mid)*mix,selectSide=side+(band[1]-side)*mix;
         const float processedMid=mid-(1-gm)*selectMid,processedSide=side-(1-gs)*selectSide;
@@ -227,4 +235,3 @@ public:
     }
 };
 }
-

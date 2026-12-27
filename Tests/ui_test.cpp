@@ -343,12 +343,10 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  ModernDial outputDial(dialLook,"Output","dB","dB",0,false,false,true);for(int size:{66,101,132,198}){outputDial.setSize(size,size);for(const char* value:{"-12.00","-0.01","0.00","6.00"}){const float height=outputDial.valueTextHeight(value);check(height>=6.f,"Output value stays readable");check(juce::GlyphArrangement::getStringWidth(pocketFont(height*132.f/float(size),true),value)*float(size)/132.f<=float(size)*60.f/132.f+.01f,"Output endpoints fit compact dial");}}
  outputDial.setRange(-12,6);outputDial.setValue(-.0000003,juce::dontSendNotification);check(outputDial.displayedValue()=="0.00","Output floating-point zero has no minus sign");outputDial.setValue(-.01,juce::dontSendNotification);check(outputDial.displayedValue()=="-0.01","negative Output remains negative");
  HeaderValue outputField(dialLook,true);outputField.setRange(-12,6,.01);outputField.setValue(-.000003,juce::dontSendNotification);check(outputField.displayedValue()=="0.0 dB","header Output zero has no minus");outputField.setValue(-.1,juce::dontSendNotification);check(outputField.displayedValue()=="-0.1 dB","header Output uses one decimal");
- p.selectLookahead(1);DuckUiTestAccess::tick(*e);DuckUiTestAccess::attack(*e).setValue(5,juce::sendNotificationSync);
- p.selectLookahead(3);DuckUiTestAccess::tick(*e);
- check(DuckUiTestAccess::attack(*e).getValue()==5&&DuckUiTestAccess::attack(*e).getMaximum()==25,"Lookahead expands Attack range without changing ms");
- check(std::abs(DuckUiTestAccess::attack(*e).valueToProportionOfLength(5)-.20)<.0001,"5 of 25 ms occupies 20 percent of dial");
- p.selectLookahead(0);DuckUiTestAccess::tick(*e);check(DuckUiTestAccess::attack(*e).getValue()==1&&DuckUiTestAccess::attack(*e).getMaximum()==1,"low-latency Attack range and value clamp together");
- p.selectLookahead(1);DuckUiTestAccess::tick(*e);DuckUiTestAccess::attack(*e).setValue(0,juce::sendNotificationSync);
+ DuckUiTestAccess::tick(*e);DuckUiTestAccess::attack(*e).setValue(5,juce::sendNotificationSync);
+ check(DuckUiTestAccess::attack(*e).getMaximum()==10,"Attack uses fixed 10 ms horizon");
+ check(std::abs(DuckUiTestAccess::attack(*e).valueToProportionOfLength(5)-.5)<.0001,"5 ms is half the dial");
+ DuckUiTestAccess::attack(*e).setValue(0,juce::sendNotificationSync);
  ModernDial attackDial(dialLook,"Attack","ms","ms",0,false,false,true);attackDial.setRange(0,5,.1);attackDial.setValue(.1,juce::dontSendNotification);check(attackDial.displayedValue()=="0.1","Attack value and ms unit use separate lines");
  auto* outParameter=p.parameters.getParameter("outputGain");outParameter->setValueNotifyingHost(outParameter->convertTo0to1(-.1f));pump(5);check(DuckUiTestAccess::header(*e,true).displayedValue()=="-0.1 dB","header Output follows host automation");DuckUiTestAccess::header(*e,true).setValue(0,juce::sendNotificationSync);
  auto* mixParameter=p.parameters.getParameter("mix");mixParameter->setValueNotifyingHost(mixParameter->convertTo0to1(50));pump(5);check(DuckUiTestAccess::header(*e,false).displayedValue()=="50%","header Mix follows host automation");DuckUiTestAccess::header(*e,false).setValue(25,juce::sendNotificationSync);check(p.parameters.getRawParameterValue("mix")->load()==25,"numeric Mix writes the attached parameter");DuckUiTestAccess::header(*e,false).setValue(100,juce::sendNotificationSync);
@@ -453,4 +451,3 @@ int main(int argc,char** argv){const bool glSmoke=argc>1&&juce::String(argv[1])=
  }
  e.reset();std::cout<<"PASS real JUCE theme captures and chrome reuse\n";
 }
-

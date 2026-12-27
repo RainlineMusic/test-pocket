@@ -10,14 +10,11 @@ struct PocketTrace {
     std::uint32_t generation=0;
 };
 
-class DuckPocketAudioProcessor final : public juce::AudioProcessor,
-                                      private juce::AudioProcessorValueTreeState::Listener,
-                                      private juce::AsyncUpdater {
+class DuckPocketAudioProcessor final : public juce::AudioProcessor {
 public:
     DuckPocketAudioProcessor();
     ~DuckPocketAudioProcessor() override;
-    int getLookaheadMs() const noexcept;
-    void selectLookahead(int index);
+    static constexpr int getLookaheadMs() noexcept {return 10;}
     void selectDurationMode(bool percentage);
     void playDuck() noexcept { duckRequested.store(true,std::memory_order_release); }
     bool usesExtendedAttack() const noexcept {return extendedAttack->load()>.5f;}
@@ -83,11 +80,9 @@ private:
     std::atomic<bool> duckRequested{false};
     int duckPosition=0;
     pocket::Engine engine;
-    std::atomic<float>* lookaheadChoice=nullptr,*attackMs=nullptr,*extendedAttack=nullptr;
+    std::atomic<float>* phaseMode=nullptr,*attackMs=nullptr,*extendedAttack=nullptr;
     std::atomic<float>* sidechainNormalization=nullptr;
     std::atomic<double> preparedRate{48000.};
-    void parameterChanged(const juce::String&,float) override;
-    void handleAsyncUpdate() override;
     std::atomic<float>* amount=nullptr,*duration=nullptr,*low=nullptr,*high=nullptr,*bypass=nullptr,*balance=nullptr,*processLow=nullptr,*processHigh=nullptr,*outputGain=nullptr,*durationPercent=nullptr,*relativeDuration=nullptr,*mix=nullptr,*attack=nullptr,*legacyAttack=nullptr;
     void processAudio(juce::AudioBuffer<float>&,juce::MidiBuffer&,bool);
 
@@ -101,5 +96,3 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DuckPocketAudioProcessor)
 };
-
-
